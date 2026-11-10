@@ -11,7 +11,7 @@ const version=tag.slice(1),requestId=randomUUID();
 function api(endpoint,body){return JSON.parse(execFileSync('gh',['api',endpoint,...(body?['--method','POST','--input','-']:[])],{input:body?JSON.stringify(body):undefined,encoding:'utf8',stdio:['pipe','pipe','pipe']})||'null');}
 const repo=api(`repos/${target}`);if(repo.private||!repo.permissions?.push)throw new Error('The distribution repo must be public and writable');
 const release=api(`repos/${source}/releases/tags/${tag}`);if(release.draft||release.prerelease)throw new Error('Build and publish the stable private release first');
-const names=[`Slate-${version}-Setup-x64.exe`,`Slate-${version}-Setup-x64.exe.blockmap`,`Slate-${version}-x64.AppImage`,`Slate-${version}-x64.tar.gz`,'latest.yml','latest-linux.yml'];
+const names=[`Slate-${version}-Setup-x64.exe`,`Slate-${version}-Setup-x64.exe.blockmap`,`Slate-${version}-x86_64.AppImage`,`Slate-${version}-x64.tar.gz`,'latest.yml','latest-linux.yml'];
 const token=process.env.GH_TOKEN||process.env.GITHUB_TOKEN||execFileSync('gh',['auth','token'],{encoding:'utf8'}).trim();if(/[\r\n"\\]/.test(token))throw new Error('Invalid gh credential format');
 const files=names.map(name=>{
   const asset=release.assets.find(asset=>asset.name===name);if(!asset||asset.state!=='uploaded'||!/^sha256:[a-f0-9]{64}$/.test(asset.digest||''))throw new Error(`Missing verified release asset: ${name}`);

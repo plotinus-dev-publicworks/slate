@@ -19,7 +19,7 @@ Get the desktop builds from [GitHub Releases](https://github.com/BC-works/slate-
 | Platform | Start the app |
 | --- | --- |
 | Windows x64 | Download and run `Slate-<version>-Setup-x64.exe`. |
-| Linux x64 | Make `Slate-<version>-x64.AppImage` executable and run it from a writable folder. |
+| Linux x64 | Make `Slate-<version>-x86_64.AppImage` executable and run it from a writable folder. |
 | macOS | Run from source or create a native build with `npm run package:mac`. |
 
 These are unsigned development builds. Linux desktop behavior is tested; Windows packages and model tests run on Windows CI, while full Windows desktop installation/update interaction remains unverified. A macOS download is not currently provided. The Linux tar archive is available for manual installation.

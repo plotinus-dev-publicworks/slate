@@ -118,7 +118,7 @@ jobs:
           const crypto = require('node:crypto');
           const root = 'release-downloads';
           const files = fs.readdirSync(root).filter(name => /\.(exe|blockmap|AppImage|zip|yml|tar\.gz)$/.test(name)).sort();
-          for (const required of ['latest.yml', 'latest-linux.yml', `Slate-${process.env.SLATE_VERSION}-Setup-x64.exe`, `Slate-${process.env.SLATE_VERSION}-x64.AppImage`]) if (!files.includes(required)) throw new Error(`Missing updater artifact: ${required}`);
+          for (const required of ['latest.yml', 'latest-linux.yml', `Slate-${process.env.SLATE_VERSION}-Setup-x64.exe`, `Slate-${process.env.SLATE_VERSION}-x86_64.AppImage`]) if (!files.includes(required)) throw new Error(`Missing updater artifact: ${required}`);
           const sums = files.map(name => `${crypto.createHash('sha256').update(fs.readFileSync(`${root}/${name}`)).digest('hex')}  ${name}\n`).join('');
           fs.writeFileSync(`${root}/Slate-${process.env.SLATE_VERSION}-SHA256SUMS.txt`, sums);
           NODE
