@@ -1,0 +1,146 @@
+name: Build release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish
+        required: true
+        default: v1.1.0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: win
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Validate version
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const version = require('./package.json').version;
+          if (`v${version}` !== process.env.RELEASE_TAG) throw new Error('Tag must match package.json version');
+          fs.appendFileSync(process.env.GITHUB_ENV, `SLATE_VERSION=${version}\n`);
+          NODE
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Install Linux desktop test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb ffmpeg libgtk-3-0 libnss3 libgbm1 libasound2t64
+      - name: Test the Linux desktop app
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:desktop
+      - name: Package the desktop app
+        run: npm exec -- electron-builder --${{ matrix.platform }} --dir --publish never
+      - name: Include documentation
+        shell: bash
+        env:
+          SLATE_PLATFORM: ${{ matrix.platform }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const target = `release/${process.env.SLATE_PLATFORM}-unpacked`;
+          for (const file of ['README.md', 'LICENSE', 'CONTRIBUTING.md']) fs.copyFileSync(file, `${target}/${file}`);
+          fs.cpSync('docs', `${target}/docs`, {recursive: true});
+          NODE
+      - name: Archive Linux app
+        if: runner.os == 'Linux'
+        run: tar -czf "release/Slate-${SLATE_VERSION}-linux-x64.tar.gz" --transform='s,^linux-unpacked,Slate,' -C release linux-unpacked
+      - name: Archive Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Rename-Item -Path release/win-unpacked -NewName Slate
+          Compress-Archive -Path release/Slate -DestinationPath "release/Slate-$env:SLATE_VERSION-Windows-x64.zip" -CompressionLevel Fastest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: |
+            release/Slate-*.zip
+            release/Slate-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Preserve desktop test results
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    name: Publish downloads
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-downloads
+      - name: Archive source and calculate checksums
+        shell: bash
+        run: |
+          SLATE_VERSION=$(node -p "require('./package.json').version")
+          export SLATE_VERSION
+          echo "SLATE_VERSION=$SLATE_VERSION" >> "$GITHUB_ENV"
+          git archive --format=zip --prefix=slate/ --output="release-downloads/Slate-${SLATE_VERSION}-source.zip" HEAD
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const root = 'release-downloads';
+          const files = fs.readdirSync(root).filter(name => /\.(zip|tar\.gz)$/.test(name)).sort();
+          if (files.length !== 3) throw new Error('Expected Windows, Linux, and source archives');
+          const sums = files.map(name => `${crypto.createHash('sha256').update(fs.readFileSync(`${root}/${name}`)).digest('hex')}  ${name}\n`).join('');
+          fs.writeFileSync(`${root}/Slate-${process.env.SLATE_VERSION}-SHA256SUMS.txt`, sums);
+          NODE
+      - name: Upload and publish release
+        shell: bash
+        run: |
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Slate $SLATE_VERSION" --draft --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" release-downloads/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

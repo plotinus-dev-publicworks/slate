@@ -132,6 +132,8 @@ npm run package:mac   # macOS ZIP
 
 Output goes to `release/`. Signing and notarization are not configured. Release downloads may also use an archive of an unpacked build; the Windows ZIP contains the complete app folder.
 
+The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs the model tests on both platforms and desktop integration tests on Linux, then publishes the app archives, source, and SHA-256 checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.1.0`.
+
 For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs or suggest improvements through [Issues](https://github.com/BC-works/slate/issues).
 
 ## License
