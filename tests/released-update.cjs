@@ -4,6 +4,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function cleanup(application){if(!application)return;await Promise.race([application.close().catch(()=>{}),pause(8000).then(()=>application.process().kill('SIGTERM'))]);}
 const root=path.join(__dirname,'..');
 const older=process.env.SLATE_OLD_APPIMAGE;
 if(!older)throw new Error('Set SLATE_OLD_APPIMAGE to an older updater-enabled AppImage.');
@@ -30,7 +32,7 @@ let app,page;
     await page.getByRole('button',{name:'Download update',exact:true}).waitFor();await page.getByRole('button',{name:'Download update',exact:true}).click();
     await page.getByRole('button',{name:'Restart to install',exact:true}).waitFor({timeout:300000});
     await page.screenshot({path:path.join(root,'test-results','slate-real-update-ready.png')});
-    const closed=app.waitForEvent('close');await page.getByRole('button',{name:'Restart to install',exact:true}).click();await closed;app=null;
+    const closed=page.waitForEvent('close',{timeout:60000});await page.getByRole('button',{name:'Restart to install',exact:true}).click();await closed;console.log('Installer handoff closed the old window.');await cleanup(app);app=null;
     const destination=path.join(data,asset.name);assert.equal(fs.existsSync(destination),true);assert.equal(fs.existsSync(installed),false);
     const digest=createHash('sha256').update(fs.readFileSync(destination)).digest('hex');assert.equal(`sha256:${digest}`,asset.digest);
     const {Store}=await import('../core/store.mjs'),{revision}=await import('../core/model.mjs');const store=new Store(path.join(library,'library.sqlite'));
@@ -39,5 +41,5 @@ let app,page;
     assert.ok(backups.some(name=>{const backup=new Store(path.join(library,'backups',name));const match=revision(backup.state,before.workspace.active)?.text===text;backup.close();return match;}));store.close();assert.deepEqual(errors,[]);
     console.log('PASS real public-feed download, SHA-512 verification, installation and preservation of text, tabs, preferences and backup');
     console.log('DATA='+data);console.log('INSTALLED='+destination);
-  }catch(error){console.error(error);process.exitCode=1;if(page&&!page.isClosed()){console.error('Updater state:',await page.evaluate(()=>window.margin.updates('get')).catch(()=>null));await page.screenshot({path:path.join(root,'test-results','real-update-failure.png')}).catch(()=>{});}if(app)await app.close().catch(()=>{});}
+  }catch(error){console.error(error);process.exitCode=1;if(page&&!page.isClosed()){console.error('Updater state:',await page.evaluate(()=>window.margin.updates('get')).catch(()=>null));await page.screenshot({path:path.join(root,'test-results','real-update-failure.png')}).catch(()=>{});}await cleanup(app);}
 })();
