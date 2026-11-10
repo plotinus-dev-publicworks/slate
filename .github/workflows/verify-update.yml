@@ -1,0 +1,44 @@
+name: Verify published update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installed-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Prepare desktop runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb ffmpeg libgtk-3-0 libnss3 libgbm1 libasound2t64
+      - name: Build an older-version test installation
+        run: npm exec -- electron-builder --linux AppImage --x64 --config.extraMetadata.version=1.1.99 --config.directories.output=release/verification --publish never
+      - name: Read the public release identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p test-results
+          gh api repos/BC-works/slate-downloads/releases/latest > test-results/expected-public-update.json
+      - name: Verify actual download and installation
+        env:
+          SLATE_OLD_APPIMAGE: ${{ github.workspace }}/release/verification/Slate-1.1.99-x86_64.AppImage
+        run: xvfb-run -a node tests/released-update.cjs 2>&1 | tee test-results/released-update.log
+      - name: Preserve verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-update-verification
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

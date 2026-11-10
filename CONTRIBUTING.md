@@ -23,3 +23,9 @@ Rendering requires Chromium and `ffmpeg`. Set `CHROMIUM_PATH` to your Chromium e
 The builder writes the final SVG and preview artifacts under `design/slate-logos/red-thread-v5/`. To update the app after regeneration, copy `slate-red-thread-foldback.svg` from that directory to `src/assets/slate-red-thread.svg`, rebuild, and verify it in the actual header. The icon exporter uses `build/icon.svg` for the closed pose. Generated frame directories and distribution archives are intentionally ignored by Git.
 
 Keep the opening finite and frozen after it finishes; only writing repeats. Each pen follows the same curve as its ink reveal. Preserve the reduced-motion still and verify small-size visibility in the header.
+
+## Update checks
+
+Read [docs/updates.md](docs/updates.md) before changing the updater or close handshake. `npm run test:updates:desktop` exercises a deterministic unpackaged fixture, including deliberate save and backup failures. That fixture cannot be enabled in a packaged app.
+
+For an opt-in check against a published public release, set `SLATE_OLD_APPIMAGE` to an older updater-enabled AppImage. Save the public release API response to `test-results/expected-public-update.json`, then run `node tests/released-update.cjs` on a Linux desktop. It copies the old image into a disposable directory, downloads through the real updater, installs, and verifies the new binary digest plus note, tab, preference, and backup preservation. It never uses the normal library.

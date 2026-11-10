@@ -54,6 +54,7 @@ This contract is defined before updater implementation. It extends the existing 
 - Closing finalizes text composition before flushing. A save failure cancels the exact close intent, allowing the existing save Retry and export controls to work. Concurrent further editing is disabled once the renderer enters its closing overlay.
 - SHA/checksum failure is a download failure. The OS can still reject an installer or lose power after handoff; application-managed atomic replacement is delegated to NSIS/AppImage rather than claimed as an in-process guarantee. Backups provide recovery, not a promise of automatic rollback.
 - GitHub API authorization for source and public publishing is separate. The release operator uses its existing GitHub connection to pass short-lived download capabilities for approved binary assets into the public publishing workflow. No persistent cross-repository token is embedded in the app or public repository. Expired capabilities fail the draft publication; rerunning the operator obtains fresh URLs. Already published versions with different bytes reject.
+- A new draft may have no Git tag reference until publication. A 404 from the tag endpoint alone does not prove the release is absent; draft reconciliation lists releases and matches the declared tag before deciding to create another draft.
 - Only published stable versions are offered. Builds, source commits and drafts never trigger an app update. Publishing is a deliberate release step after checks.
 
 ## Single source of truth and visibility
@@ -81,3 +82,5 @@ Help → Check for updates, About and a small status banner expose every user-re
 - Reusing a short-lived release URL: delay the public publishing job beyond its expiry; it must fail safely and obtain a fresh capability on retry.
 - Overwriting a published version: publish v1.2.0 with different binary bytes; the publisher must reject and require a new version.
 - Calling the ZIP build an installed updater: run an extracted portable folder; show the installer download route instead of attempting replacement.
+
+- Draft lookup by tag: create a draft with a new tag but do not publish; tag lookup can return 404 while the draft and uploaded assets already exist. The publisher must discover and resume that draft.

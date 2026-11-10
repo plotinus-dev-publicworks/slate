@@ -106,6 +106,15 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: release-downloads
+      - name: Keep published source versions immutable
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/slate-release-draft" 2>/dev/null; then
+            if [ "$(cat "$RUNNER_TEMP/slate-release-draft")" = "false" ]; then
+              echo '::error::This version is already released. Publish its existing downloads or choose a new version.'
+              exit 1
+            fi
+          fi
       - name: Archive source and calculate checksums
         shell: bash
         run: |
