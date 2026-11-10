@@ -2,7 +2,7 @@
 
 Branding note: the display name is Slate; the existing application ID and `Margin` data directory are retained for library compatibility. The final asset is concept 07, Red Thread, refinement 05. A shared Logo component places it in the titlebar beside the app name, loading screen, empty workspace, and About view. It folds behind once in a 2.4-second introduction, then freezes while four distinct handwriting paths repeat on a 5.2-second clock. Each stylus follows the same authoritative curve as its ink reveal. Stroke weight and timing are fixed per-line design inputs; no random state or readable text is introduced. All animation positions derive from renderer time, never persistent state. Preview controls are temporary. Note contents, undo history, recency, and persistence are unaffected. Reduced motion shows a completed still; desktop icons use the static closed pose. The current contract is `design/slate-logos/red-thread-v5/motion-model.json`. Package version is authoritative in `package.json` and injected into About by Vite.
 
-This document describes the implemented library model. [The 1.3 extension](changes-1.3.md) defines collection views, the default-appearance migration, and automatic update policy. `transition(state, command)` is pure: it reads no clock, generates no IDs, and performs no I/O. A command carries its unique operation ID, timestamp, type, and payload. Invalid commands throw before changing authoritative state.
+This document describes the implemented library model. [The 1.3 extension](changes-1.3.md) defines collection views, the default appearance, and automatic updates. [The 1.4 extension](changes-1.4.md) defines independent global search, sidebar sections, and blank-draft closing. `transition(state, command)` is pure: it reads no clock, generates no IDs, and performs no I/O. A command carries its unique operation ID, timestamp, type, and payload. Invalid commands throw before changing authoritative state.
 
 In-app update and close-handoff semantics extend this contract in [updates.md](updates.md). Update progress and package availability remain runtime observations, outside the persistent library.
 
@@ -10,7 +10,7 @@ In-app update and close-handoff semantics extend this contract in [updates.md](u
 
 `emptyState()` in `core/model.mjs` is the complete persistent schema. It contains notes, immutable revisions, groups, workspace, preferences, find/replace inputs, window geometry, and a monotonically increasing change sequence.
 
-A note holds an ID, group-or-null, lifecycle, pin flag, revision head, redo path, edit sequence/time, and optional daily-date key. Text and optional custom title are owned by revisions. Selection and scroll anchors are owned by the workspace's per-note view map. Tabs are an ordered set of note IDs with one active ID. The optional collection view owns only its kind and search query, independently of the normal sidebar scope/query and active note tab.
+A note holds an ID, group-or-null, lifecycle, pin flag, revision head, redo path, edit sequence/time, and optional daily-date key. Text and optional custom title are owned by revisions. Selection and scroll anchors are owned by the workspace's per-note view map. Tabs are an ordered set of note IDs with one active ID. The optional collection view owns only its kind and search query. The sidebar scope is recent or a group; its Pinned and Recent sections are disjoint derived sequences. The global-search query is independent of sidebar scope and collection query.
 
 Creation time, display titles, current text, group contents, Recent order, pinned lists, counts, links/backlinks, Markdown, and search matches are derived. No separate mutable text field, duplicate note-membership list, or editor undo stack exists.
 
@@ -20,10 +20,10 @@ Transient focus, dialogs, menus, text composition, active drag, notifications, a
 
 All user mutations enter one ordered command queue. One accepted command is one semantic transition. All changes within it are atomic. Storage deduplicates the exact operation ID, including retries after a lost acknowledgment. Repeating a user gesture generates a new operation ID.
 
-- `NEW`: create a root revision/note, open/focus its tab, choose its sidebar scope, clear library search. Order-dependent and not idempotent as a repeated gesture. Group must exist.
+- `NEW`: create a root revision/note, open/focus its tab, choose its sidebar scope. The independent global-search query is preserved. Order-dependent and not idempotent as a repeated gesture. Group must exist.
 - `DAILY`: find/create the unique note for the supplied local date and open it. Idempotent for a fixed date. A trashed daily note must be restored first.
 - `OPEN`: add a unique tab and focus it. Idempotent for one target; order-dependent across targets. Target must exist and not be trashed.
-- `CLOSE`: remove specified tab IDs. Idempotent; independent closures commute. If active survives, preserve it; otherwise choose the first surviving tab to its right, then nearest left, then none.
+- `CLOSE`: remove currently open specified tab IDs and delete active drafts whose entire text/title history is blank, including their revisions and saved views. Other closed notes stay in the library. Idempotent; independent closures commute. If active survives, preserve it; otherwise choose the first surviving tab to its right, then nearest left, then none.
 - `REORDER`: move an open tab to an absolute index. Idempotent for an unchanged target/index; generally order-dependent with other workspace operations.
 - `EDIT`: require the supplied base revision to equal the current head, normalize line endings to LF, create a revision, clear redo, update recency and selection. Order-dependent, not idempotent. Identical content is a no-op.
 - `RENAME`: equivalent to editing the custom-title part of the current revision. Empty title re-enables automatic title derivation. Shares undo history with text.
@@ -63,7 +63,7 @@ Normal quit finalizes composition, records window bounds, drains commands, then 
 - Backups use SQLite's consistent `VACUUM INTO` snapshots. Startup and five-minute checks create backups; ten automatic backups are retained. Manual backup flushes first.
 - Recency uses command sequence, so wall-clock rollback cannot change edit ordering. Timestamps describe edits. Daily identity uses local date sampled when invoked.
 - System appearance is derived from its latest observation; saved window bounds are validated against current displays.
-- Unsupported/corrupt libraries produce a recovery message rather than an empty replacement library. The version-guarded schema-1→2 migration creates a consistent backup before an atomic snapshot change. A failed backup or write leaves the prior payload authoritative; reopening schema 2 is a no-op.
+- Unsupported/corrupt libraries produce a recovery message rather than an empty replacement library. The version-guarded schema-1/2→3 migration creates a consistent backup before an atomic snapshot change. It normalizes obsolete sidebar scopes and retains global search independently. A failed backup or write leaves the prior payload authoritative; reopening schema 3 is a no-op.
 - Successful edits, metadata changes, navigation, and preferences affect their respective views. Save state, operation failures, and import/export/backup outcomes are visible. Checksums, transaction IDs, and request bookkeeping are intentionally internal.
 
 ## Equivalent implementation changes
@@ -73,7 +73,7 @@ Lossless revision deltas; alternative atomic storage layouts; disposable indexes
 ## Assumptions that need counterexamples
 
 1. Debounced commits: type and immediately close; all accepted input must return after successful normal quit.
-2. Tabs own notes: close the only tab, reopen from the library; text must remain.
+2. Tabs own nonempty notes: close the only tab, reopen from the library; text must remain. Only drafts with no meaningful text/title history are discarded on tab close.
 3. Clock sorting: edit A, move time backward, edit B; B must sort first.
 4. History pruning: A → AB → undo → AC; AB must remain in version history.
 5. Folder cardinality/nesting: moving A → B currently removes A membership; Work/Client cannot currently express a nested relationship.

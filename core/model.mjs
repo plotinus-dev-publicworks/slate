@@ -1,5 +1,5 @@
 // Semantic state and transitions. No clocks, I/O, random IDs, or editor-owned history.
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 export const emptyState = () => ({
   schemaVersion: SCHEMA, seq: 0, notes: {}, revisions: {}, groups: {},
   workspace: {tabs: [], active: null, views: {}, scope: 'recent', query: '', collection:null, groupsOpen: true, sidebarWidth: 248},
@@ -9,12 +9,13 @@ export const emptyState = () => ({
 });
 export function migrateState(previous){
   if(previous.schemaVersion===SCHEMA)return previous;
-  if(previous.schemaVersion!==1)throw new Error('This library needs a different version of Slate. Your notes have not been changed.');
-  const legacy=previous.prefs.theme==='dark'&&previous.prefs.font==='sans'&&previous.prefs.fontSize===16;
-  const collection=['trash','archive'].includes(previous.workspace.scope)?{kind:previous.workspace.scope,query:previous.workspace.query}:null;
+  if(![1,2].includes(previous.schemaVersion))throw new Error('This library needs a different version of Slate. Your notes have not been changed.');
+  const old=previous.schemaVersion===1,legacy=old&&previous.prefs.theme==='dark'&&previous.prefs.font==='sans'&&previous.prefs.fontSize===16;
+  const collection=old?(['trash','archive'].includes(previous.workspace.scope)?{kind:previous.workspace.scope,query:previous.workspace.query}:null):previous.workspace.collection;
+  const baseScope=old&&collection?'recent':previous.workspace.scope;
   return {...previous,schemaVersion:SCHEMA,seq:previous.seq+1,
-    workspace:{...previous.workspace,scope:collection?'recent':previous.workspace.scope,query:collection?'':previous.workspace.query,collection},
-    prefs:{...previous.prefs,theme:legacy?'paper':previous.prefs.theme,font:previous.prefs.font==='sans'?'mono':previous.prefs.font,fontSize:previous.prefs.fontSize===16?18:previous.prefs.fontSize}};
+    workspace:{...previous.workspace,scope:['all','pinned'].includes(baseScope)?'recent':baseScope,query:old&&collection?'':previous.workspace.query,collection},
+    prefs:old?{...previous.prefs,theme:legacy?'paper':previous.prefs.theme,font:previous.prefs.font==='sans'?'mono':previous.prefs.font,fontSize:previous.prefs.fontSize===16?18:previous.prefs.fontSize}:previous.prefs};
 }
 // Bounded, disposable materialization cache. Immutable revisions store lossless text
 // deltas so typing does not retain a full copy of a growing note per keystroke.
@@ -35,6 +36,11 @@ export function resolveRevision(s,id){
   return {...r,text};
 }
 export const revision = (s, id) => resolveRevision(s,s.notes[id]?.head);
+export function isEmptyDraft(s,id){
+  if(s.notes[id]?.status!=='active')return false;
+  const current=revision(s,id);if(current.text.trim()||current.title?.trim())return false;
+  return Object.values(s.revisions).filter(r=>r.noteId===id).every(r=>!r.title?.trim()&&!resolveRevision(s,r.id).text.trim());
+}
 export function textDelta(before,after){
   let from=0,endBefore=before.length,endAfter=after.length;
   while(from<endBefore&&from<endAfter&&before[from]===after[from])from++;
@@ -76,6 +82,7 @@ export function transition(previous, c) {
     w.tabs=old.filter(id=>!ids.includes(id));
     if(!w.tabs.includes(w.active))w.active=old.slice(i+1).find(id=>w.tabs.includes(id)) || old.slice(0,i).reverse().find(id=>w.tabs.includes(id)) || null;
   };
+  const remove = id => {delete s.notes[id];delete w.views[id];for(const [rid,r]of Object.entries(s.revisions))if(r.noteId===id)delete s.revisions[rid];};
   const groupValid = id => must(id===null || Boolean(s.groups[id]),'This group no longer exists.');
   const makeNote = (id,text='',customTitle=null,groupId=null,dailyKey=null) => {
     groupValid(groupId); must(!s.notes[id],'Note already exists.');
@@ -95,14 +102,14 @@ export function transition(previous, c) {
     setView(id,selection(clean,after||w.views[id]));
   };
   switch(c.type){
-    case 'NEW': makeNote(p.noteId||`${c.id}:n`,p.text||'',p.title||null,p.groupId||null,p.dailyKey||null); w.query='';w.scope=p.groupId?`group:${p.groupId}`:'recent';break;
+    case 'NEW': makeNote(p.noteId||`${c.id}:n`,p.text||'',p.title||null,p.groupId||null,p.dailyKey||null); w.scope=p.groupId?`group:${p.groupId}`:'recent';break;
     case 'DAILY': {
       must(/^\d{4}-\d{2}-\d{2}$/.test(p.date),'Invalid daily date.');
       const n=Object.values(s.notes).find(n=>n.dailyKey===p.date);
       if(n)open(n.id);else makeNote(`${c.id}:n`,'',null,null,p.date);break;
     }
     case 'OPEN':open(p.id);break;
-    case 'CLOSE':close(p.ids||[p.id]);break;
+    case 'CLOSE':{const ids=w.tabs.filter(id=>(p.ids||[p.id]).includes(id));close(ids);for(const id of ids)if(isEmptyDraft(s,id))remove(id);break;}
     case 'REORDER': {must(w.tabs.includes(p.id),'Tab not open.');w.tabs=w.tabs.filter(id=>id!==p.id);w.tabs.splice(clamp(p.index,0,w.tabs.length),0,p.id);break;}
     case 'EDIT': {const r=revision(s,p.id);get(p.id);must(r.id===p.base,'The note changed before this edit could be applied.');edit(p.id,p.text,r.title,p.before,p.after);break;}
     case 'RENAME': {const r=revision(s,p.id);get(p.id);edit(p.id,r.text,String(p.title).trim()||null);break;}
@@ -118,7 +125,7 @@ export function transition(previous, c) {
     }
     case 'PURGE': {
       if(!s.notes[p.id]){changed=false;break;}must(get(p.id).status==='trashed','Only notes still in Trash can be deleted permanently.');
-      close([p.id]);delete s.notes[p.id];delete w.views[p.id];for(const [id,r]of Object.entries(s.revisions))if(r.noteId===p.id)delete s.revisions[id];break;
+      close([p.id]);remove(p.id);break;
     }
     case 'GROUP_NEW': case 'GROUP_RENAME': {
       const name=String(p.name).normalize('NFC').trim(),id=c.type==='GROUP_NEW'?(p.id||`${c.id}:g`):p.id;
@@ -133,7 +140,7 @@ export function transition(previous, c) {
     }
     case 'SIDEBAR': {
       for(const key of ['scope','query','groupsOpen','sidebarWidth'])if(key in p)w[key]=p[key];
-      must(['recent','all','pinned'].includes(w.scope)||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid library scope.');
+      must(w.scope==='recent'||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid library scope.');
       if('scope'in p)w.collection=null;
       w.sidebarWidth=clamp(w.sidebarWidth,200,420);must(typeof w.query==='string'&&w.query.length<=10000,'Invalid search.');break;
     }
@@ -170,7 +177,7 @@ export function assertInvariants(s){
     else{const p=r.patch,parentLength=lengths[r.parent];must(p&&Number.isInteger(p.from)&&Number.isInteger(p.to)&&typeof p.insert==='string'&&p.from>=0&&p.to>=p.from&&p.to<=parentLength,'Invalid revision delta.');lengths[r.id]=parentLength-p.to+p.from+p.insert.length;}
   }
   const w=s.workspace;must(new Set(w.tabs).size===w.tabs.length,'Duplicate tabs.');
-  must(['recent','all','pinned'].includes(w.scope)||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid sidebar scope.');
+  must(w.scope==='recent'||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid sidebar scope.');
   must(w.collection===null||w.collection&&['trash','archive'].includes(w.collection.kind)&&typeof w.collection.query==='string'&&w.collection.query.length<=10000,'Invalid collection.');
   must(w.tabs.every(id=>s.notes[id]&&s.notes[id].status!=='trashed'),'Invalid open tab.');
   must(w.tabs.length?w.tabs.includes(w.active):w.active===null,'Invalid active tab.');
@@ -192,6 +199,10 @@ export function searchNotes(s,query,scope='all'){
     if(scope==='pinned'&&!n.pinned || groupId&&n.groupId!==groupId)return false;
     return !q || `${title(s,n.id)}\n${revision(s,n.id).text}`.toLocaleLowerCase().includes(q);
   });
+}
+export function sidebarSections(s){
+  const notes=searchNotes(s,'',s.workspace.scope);
+  return {pinned:notes.filter(n=>n.pinned),recent:notes.filter(n=>!n.pinned)};
 }
 export function links(s,id){
   const text=revision(s,id)?.text||'';

@@ -1,6 +1,6 @@
 {
   "name": "margin-notes",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "A quiet, persistent desktop workspace for your notes and ideas.",
   "author": "Slate",
   "license": "MIT",
@@ -17,7 +17,8 @@
     "package:mac": "npm run build && electron-builder --mac zip --publish never",
     "test:updates:desktop": "node tests/updates-desktop.cjs",
     "publish:downloads": "node scripts/publish-downloads.mjs",
-    "test:interface:desktop": "node tests/interface-desktop.cjs"
+    "test:interface:desktop": "node tests/interface-desktop.cjs",
+    "test:navigation:desktop": "node tests/navigation-desktop.cjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.0",

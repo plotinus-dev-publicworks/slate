@@ -64,9 +64,11 @@ async function quit(){const done=app.waitForEvent('close');await page.getByRole(
     await page.keyboard.press('Control+z');await saved();state=await getState();assert.ok(!readRevision(state,secondId).text.endsWith('One more thing.'));
     await page.keyboard.press('Control+Shift+z');await saved();state=await getState();assert.ok(readRevision(state,secondId).text.endsWith('One more thing.'));
     console.log('PASS native keyboard commands, canonical undo and redo');
-    await page.getByRole('textbox',{name:'Search notes',exact:true}).fill('rosemary');
-    await page.locator('.note-row-main').filter({hasText:'Garden ideas'}).click();await page.getByRole('heading',{name:'Garden ideas',exact:true}).waitFor();
-    assert.equal(await page.locator('.note-row').count(),1);await page.getByRole('button',{name:'Clear search',exact:true}).click();
+    await page.getByRole('button',{name:'Search notes',exact:true}).click();
+    await page.getByRole('combobox',{name:'Search notes',exact:true}).fill('rosemary');
+    assert.equal(await page.getByRole('dialog',{name:'Search notes',exact:true}).getByRole('option').count(),1);
+    await page.getByRole('option').filter({hasText:'Garden ideas'}).click();await page.getByRole('heading',{name:'Garden ideas',exact:true}).waitFor();
+    assert.ok(await page.locator('.sidebar .note-row').count()>1);assert.ok(await page.locator('.pinned-section .note-row-title').filter({hasText:'Garden ideas'}).count());
     console.log('PASS full-text search across note contents');
     await page.getByRole('button',{name:'Preview Markdown',exact:true}).click();await page.locator('.markdown-preview h2').filter({hasText:'This weekend'}).waitFor();
     await page.getByRole('button',{name:'Edit note',exact:true}).click();
@@ -105,7 +107,7 @@ async function quit(){const done=app.waitForEvent('close');await page.getByRole(
     await page.keyboard.press('Control+z');await saved();state=await getState();assert.ok(!readRevision(state,gardenId).text.includes('survives a storage retry'));
     await page.keyboard.press('Control+Shift+z');await saved();console.log('PASS persistent undo/redo after process restart');
     await page.getByRole('button',{name:'Appearance and settings',exact:true}).click();await page.getByRole('button',{name:'Midnight',exact:true}).click();await page.getByLabel('Writing font').selectOption('sans');await page.getByRole('button',{name:'Close dialog',exact:true}).click();
-    await page.getByTestId('note-editor').press('Control+Home');await saved();await page.getByRole('button',{name:'Search all notes',exact:true}).click();await page.getByTestId('note-editor').click();
+    await page.getByTestId('note-editor').press('Control+Home');await saved();await page.getByRole('button',{name:'Search all notes',exact:true}).click();await page.getByRole('button',{name:'Close search',exact:true}).click();await page.getByTestId('note-editor').click();
     await page.screenshot({path:join(root,'test-results','slate-desktop.png')});
     assert.deepEqual(errors,[]);console.log('PASS no renderer errors; screenshot saved');
     const durable=await getState(),durableText=readRevision(durable,gardenId).text;
