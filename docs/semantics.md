@@ -2,17 +2,17 @@
 
 Branding note: the display name is Slate; the existing application ID and `Margin` data directory are retained for library compatibility. The final asset is concept 07, Red Thread, refinement 05. A shared Logo component places it in the titlebar beside the app name, loading screen, empty workspace, and About view. It folds behind once in a 2.4-second introduction, then freezes while four distinct handwriting paths repeat on a 5.2-second clock. Each stylus follows the same authoritative curve as its ink reveal. Stroke weight and timing are fixed per-line design inputs; no random state or readable text is introduced. All animation positions derive from renderer time, never persistent state. Preview controls are temporary. Note contents, undo history, recency, and persistence are unaffected. Reduced motion shows a completed still; desktop icons use the static closed pose. The current contract is `design/slate-logos/red-thread-v5/motion-model.json`. Package version is authoritative in `package.json` and injected into About by Vite.
 
-This document describes the implemented first version. `transition(state, command)` is pure: it reads no clock, generates no IDs, and performs no I/O. A command carries its unique operation ID, timestamp, type, and payload. Invalid commands throw before changing authoritative state.
+This document describes the implemented library model. [The 1.3 extension](changes-1.3.md) defines collection views, the default-appearance migration, and automatic update policy. `transition(state, command)` is pure: it reads no clock, generates no IDs, and performs no I/O. A command carries its unique operation ID, timestamp, type, and payload. Invalid commands throw before changing authoritative state.
 
-In-app update and close-handoff semantics extend this contract in [updates.md](updates.md). No new persistent library fields are introduced.
+In-app update and close-handoff semantics extend this contract in [updates.md](updates.md). Update progress and package availability remain runtime observations, outside the persistent library.
 
 ## Independent logical state
 
 `emptyState()` in `core/model.mjs` is the complete persistent schema. It contains notes, immutable revisions, groups, workspace, preferences, find/replace inputs, window geometry, and a monotonically increasing change sequence.
 
-A note holds an ID, group-or-null, lifecycle, pin flag, revision head, redo path, edit sequence/time, and optional daily-date key. Text and optional custom title are owned by revisions. Selection and scroll anchors are owned by the workspace's per-note view map. Tabs are an ordered set of note IDs with one active ID.
+A note holds an ID, group-or-null, lifecycle, pin flag, revision head, redo path, edit sequence/time, and optional daily-date key. Text and optional custom title are owned by revisions. Selection and scroll anchors are owned by the workspace's per-note view map. Tabs are an ordered set of note IDs with one active ID. The optional collection view owns only its kind and search query, independently of the normal sidebar scope/query and active note tab.
 
-Creation time, display titles, current text, group contents, Recent order, pinned lists, counts, links/backlinks, Markdown, and search matches are derived. No separate mutable text field, sidebar collection, or editor undo stack exists.
+Creation time, display titles, current text, group contents, Recent order, pinned lists, counts, links/backlinks, Markdown, and search matches are derived. No separate mutable text field, duplicate note-membership list, or editor undo stack exists.
 
 Transient focus, dialogs, menus, text composition, active drag, notifications, and in-flight effects are runtime state. They are intentionally not restored. System theme, display geometry, clipboard, files, timestamps and daily dates enter as external observations.
 
@@ -36,12 +36,13 @@ All user mutations enter one ordered command queue. One accepted command is one 
 - `GROUP_NEW`/`GROUP_RENAME`: require nonempty unique normalized names. Rename is idempotent for an unchanged value. Conflicting names reject; disjoint nonconflicting renames commute.
 - `GROUP_DELETE`: reassign all members, including archived/trashed notes, to ungrouped; remove group; repair its sidebar scope. Idempotent. Does not delete notes.
 - `SIDEBAR`, `PREF`, `FIND`, `WINDOW`: validated absolute setters, idempotent for unchanged values; independent field setters commute.
+- `COLLECTION`: open/switch/close a Trash or Archive workspace view, or change its search query. Opening a note or selecting a normal sidebar scope closes it. These navigation actions are order-dependent; collapse and resize do not affect the collection. Membership is derived from note lifecycle.
 
 Menus, buttons and shortcuts dispatch these same transitions. App shortcuts have one routing function in `core/shortcuts.mjs`. Native Electron input is intercepted before menu/editor handling. The fallback DOM handler respects `defaultPrevented`. CodeMirror has no independent document-history extension.
 
 ## Invariants
 
-`assertInvariants` checks schema version, unique valid open tabs, a valid active tab, current-revision ownership, revision ancestry with strictly increasing creation sequence, valid redo paths, group references/name uniqueness, daily-key uniqueness, valid lifecycle states, and clamped view positions.
+`assertInvariants` checks schema version, normal sidebar scope, collection shape, unique valid open tabs, a valid active tab, current-revision ownership, revision ancestry with strictly increasing creation sequence, valid redo paths, group references/name uniqueness, daily-key uniqueness, valid lifecycle states, and clamped view positions.
 
 Transitions preserve those rules through guards and atomic changes. The invariant checker runs on database load and throughout model tests, including seeded mixed action sequences. Single-process ownership is enforced by Electron's OS-backed instance lock. Merely hiding UI controls is not an enforcement mechanism.
 
@@ -62,7 +63,7 @@ Normal quit finalizes composition, records window bounds, drains commands, then 
 - Backups use SQLite's consistent `VACUUM INTO` snapshots. Startup and five-minute checks create backups; ten automatic backups are retained. Manual backup flushes first.
 - Recency uses command sequence, so wall-clock rollback cannot change edit ordering. Timestamps describe edits. Daily identity uses local date sampled when invoked.
 - System appearance is derived from its latest observation; saved window bounds are validated against current displays.
-- Unsupported/corrupt libraries produce a recovery message rather than an empty replacement library. No schema migration is needed yet; future migrations must be version-guarded and atomic.
+- Unsupported/corrupt libraries produce a recovery message rather than an empty replacement library. The version-guarded schema-1→2 migration creates a consistent backup before an atomic snapshot change. A failed backup or write leaves the prior payload authoritative; reopening schema 2 is a no-op.
 - Successful edits, metadata changes, navigation, and preferences affect their respective views. Save state, operation failures, and import/export/backup outcomes are visible. Checksums, transaction IDs, and request bookkeeping are intentionally internal.
 
 ## Equivalent implementation changes
