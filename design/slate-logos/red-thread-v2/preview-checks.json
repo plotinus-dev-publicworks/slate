@@ -1,0 +1,13 @@
+{
+  "loopSeconds": 8,
+  "frames": 96,
+  "fps": 12,
+  "completedInkPixels": 285,
+  "closedAndOpenFacesChecked": true,
+  "textAppearsProgressively": true,
+  "ribbonOffBeforeOpening": true,
+  "seamlessEndpoint": true,
+  "reducedMotionStill": true,
+  "pauseResumeAndSeek": true,
+  "rendererErrors": []
+}

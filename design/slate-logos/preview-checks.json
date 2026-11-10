@@ -1,0 +1,15 @@
+{
+  "logos": 10,
+  "allShowVisibleMotion": true,
+  "allPreviewAtNativeHeaderSize": true,
+  "pauseResumeWorks": true,
+  "backgrounds": [
+    "midnight",
+    "paper",
+    "forest"
+  ],
+  "frames": 48,
+  "fps": 10,
+  "loopSeconds": 4.8,
+  "rendererErrors": []
+}

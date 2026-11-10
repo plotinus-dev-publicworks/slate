@@ -1,0 +1,81 @@
+# Slate semantic contract
+
+Branding note: the display name is Slate; the existing application ID and `Margin` data directory are retained for library compatibility. The final asset is concept 07, Red Thread, refinement 05. A shared Logo component places it in the titlebar beside the app name, loading screen, empty workspace, and About view. It folds behind once in a 2.4-second introduction, then freezes while four distinct handwriting paths repeat on a 5.2-second clock. Each stylus follows the same authoritative curve as its ink reveal. Stroke weight and timing are fixed per-line design inputs; no random state or readable text is introduced. All animation positions derive from renderer time, never persistent state. Preview controls are temporary. Note contents, undo history, recency, and persistence are unaffected. Reduced motion shows a completed still; desktop icons use the static closed pose. The current contract is `design/slate-logos/red-thread-v5/motion-model.json`. Package version is authoritative in `package.json` and injected into About by Vite.
+
+This document describes the implemented first version. `transition(state, command)` is pure: it reads no clock, generates no IDs, and performs no I/O. A command carries its unique operation ID, timestamp, type, and payload. Invalid commands throw before changing authoritative state.
+
+## Independent logical state
+
+`emptyState()` in `core/model.mjs` is the complete persistent schema. It contains notes, immutable revisions, groups, workspace, preferences, find/replace inputs, window geometry, and a monotonically increasing change sequence.
+
+A note holds an ID, group-or-null, lifecycle, pin flag, revision head, redo path, edit sequence/time, and optional daily-date key. Text and optional custom title are owned by revisions. Selection and scroll anchors are owned by the workspace's per-note view map. Tabs are an ordered set of note IDs with one active ID.
+
+Creation time, display titles, current text, group contents, Recent order, pinned lists, counts, links/backlinks, Markdown, and search matches are derived. No separate mutable text field, sidebar collection, or editor undo stack exists.
+
+Transient focus, dialogs, menus, text composition, active drag, notifications, and in-flight effects are runtime state. They are intentionally not restored. System theme, display geometry, clipboard, files, timestamps and daily dates enter as external observations.
+
+## Transition algebra
+
+All user mutations enter one ordered command queue. One accepted command is one semantic transition. All changes within it are atomic. Storage deduplicates the exact operation ID, including retries after a lost acknowledgment. Repeating a user gesture generates a new operation ID.
+
+- `NEW`: create a root revision/note, open/focus its tab, choose its sidebar scope, clear library search. Order-dependent and not idempotent as a repeated gesture. Group must exist.
+- `DAILY`: find/create the unique note for the supplied local date and open it. Idempotent for a fixed date. A trashed daily note must be restored first.
+- `OPEN`: add a unique tab and focus it. Idempotent for one target; order-dependent across targets. Target must exist and not be trashed.
+- `CLOSE`: remove specified tab IDs. Idempotent; independent closures commute. If active survives, preserve it; otherwise choose the first surviving tab to its right, then nearest left, then none.
+- `REORDER`: move an open tab to an absolute index. Idempotent for an unchanged target/index; generally order-dependent with other workspace operations.
+- `EDIT`: require the supplied base revision to equal the current head, normalize line endings to LF, create a revision, clear redo, update recency and selection. Order-dependent, not idempotent. Identical content is a no-op.
+- `RENAME`: equivalent to editing the custom-title part of the current revision. Empty title re-enables automatic title derivation. Shares undo history with text.
+- `UNDO`/`REDO`: move through the revision graph/redo path, restore transaction selection, update recency. Order-dependent, not idempotent when movement is available. A new edit clears redo without deleting abandoned revisions.
+- `RESTORE_VERSION`: copy an existing same-note revision into a new revision. Previous history remains. Order-dependent.
+- `VIEW`: set selection, text scroll anchor/offset, or editor/preview mode. Absolute setters are idempotent. Positions clamp to the current document and never split UTF-16 surrogate pairs.
+- `PIN`/`MOVE`: absolute setters. Idempotent and commute across independent targets. A move requires an existing group or null; metadata does not change editing recency.
+- `STATUS`: set active/archive/trash. Idempotent. Trash closes its tab using the standard fallback; archive keeps an existing tab. Group, pin, and history survive lifecycle changes.
+- `PURGE`: requires a still-trashed target. Deletes note, revisions, and saved view position. Absence is a no-op. Links in other notes remain visible as missing targets. Existing backups are independent snapshots.
+- `GROUP_NEW`/`GROUP_RENAME`: require nonempty unique normalized names. Rename is idempotent for an unchanged value. Conflicting names reject; disjoint nonconflicting renames commute.
+- `GROUP_DELETE`: reassign all members, including archived/trashed notes, to ungrouped; remove group; repair its sidebar scope. Idempotent. Does not delete notes.
+- `SIDEBAR`, `PREF`, `FIND`, `WINDOW`: validated absolute setters, idempotent for unchanged values; independent field setters commute.
+
+Menus, buttons and shortcuts dispatch these same transitions. App shortcuts have one routing function in `core/shortcuts.mjs`. Native Electron input is intercepted before menu/editor handling. The fallback DOM handler respects `defaultPrevented`. CodeMirror has no independent document-history extension.
+
+## Invariants
+
+`assertInvariants` checks schema version, unique valid open tabs, a valid active tab, current-revision ownership, revision ancestry with strictly increasing creation sequence, valid redo paths, group references/name uniqueness, daily-key uniqueness, valid lifecycle states, and clamped view positions.
+
+Transitions preserve those rules through guards and atomic changes. The invariant checker runs on database load and throughout model tests, including seeded mixed action sequences. Single-process ownership is enforced by Electron's OS-backed instance lock. Merely hiding UI controls is not an enforcement mechanism.
+
+## Authority and durability
+
+One SQLite store is authoritative. Immutable revisions have their own rows. Root text is stored once; subsequent text is encoded as lossless prefix/suffix deltas. A bounded, disposable cache materializes text for views. Revisions and their nested data are frozen, including on load. Every historical version remains reconstructible. The remaining snapshot is a physical encoding of semantic state, not a second text authority. Revision insertion/deletion, snapshot replacement, and operation deduplication commit in the same SQLite transaction. WAL journaling and `synchronous=FULL` are enabled.
+
+The renderer optimistically applies the same reducer and queues commands in order. It removes each queue head only on acknowledgment. A failed head blocks later commits while retaining their ordered optimistic changes. Retry resubmits the same operation IDs. Saved means the queue is drained, not simply that text appears on screen.
+
+Normal quit finalizes composition, records window bounds, drains commands, then exits. Failed saving keeps the window open. Forced process termination restores the last durable state, potentially excluding still-pending input.
+
+## Effects, reconciliation, and visibility
+
+- Search and backlinks are computed synchronously from current state. No asynchronous index can race the query.
+- Markdown is derived from current text, sanitized, and rendered without remote images or scripts.
+- Import reads a batch in selected order and then creates independent notes. Read failure aborts the batch.
+- Individual export captures the current text/title at invocation, including pending text if storage is failing. Export-all flushes first and captures a committed library snapshot. Exports never become note authorities.
+- Backups use SQLite's consistent `VACUUM INTO` snapshots. Startup and five-minute checks create backups; ten automatic backups are retained. Manual backup flushes first.
+- Recency uses command sequence, so wall-clock rollback cannot change edit ordering. Timestamps describe edits. Daily identity uses local date sampled when invoked.
+- System appearance is derived from its latest observation; saved window bounds are validated against current displays.
+- Unsupported/corrupt libraries produce a recovery message rather than an empty replacement library. No schema migration is needed yet; future migrations must be version-guarded and atomic.
+- Successful edits, metadata changes, navigation, and preferences affect their respective views. Save state, operation failures, and import/export/backup outcomes are visible. Checksums, transaction IDs, and request bookkeeping are intentionally internal.
+
+## Equivalent implementation changes
+
+Lossless revision deltas; alternative atomic storage layouts; disposable indexes with identical matching/order; dependency-correct caches; menu/button/shortcut adapters dispatching the same command; retrying an operation ID; reordering independent absolute metadata setters. These preserve settled semantic state, visible history, and effect contracts, not identical rendering latency.
+
+## Assumptions that need counterexamples
+
+1. Debounced commits: type and immediately close; all accepted input must return after successful normal quit.
+2. Tabs own notes: close the only tab, reopen from the library; text must remain.
+3. Clock sorting: edit A, move time backward, edit B; B must sort first.
+4. History pruning: A → AB → undo → AC; AB must remain in version history.
+5. Folder cardinality/nesting: moving A → B currently removes A membership; Work/Client cannot currently express a nested relationship.
+6. Recent excludes groups: moving into a group currently leaves the note in Recent.
+7. Native editor history is sufficient: edit, restart, undo; history must survive.
+8. Multiple writers are harmless: a second launch must focus the existing process.
+9. Import creates a file binding: changing the original file currently leaves the imported note unchanged.
+10. Deletion erases backups: an older snapshot intentionally retains its contents until rotation.

@@ -1,0 +1,255 @@
+[
+  {
+    "id": 1,
+    "name": "Wax Scribe",
+    "material": "Oak · bronze · warm wax",
+    "motion": "A bronze stylus scratches three lines into wax.",
+    "ink": "#70451d",
+    "pen": "#d6a44a",
+    "lines": [
+      [
+        22,
+        21,
+        "SLATE"
+      ],
+      [
+        22,
+        30,
+        "NOTES"
+      ],
+      [
+        22,
+        39,
+        "IDEAS"
+      ]
+    ],
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 2,
+    "name": "Stone Script",
+    "material": "Chipped slate · ivory chalk",
+    "motion": "Pale chalk writes across a weathered stone tablet.",
+    "ink": "#e9e5d5",
+    "pen": "#e6dbc1",
+    "lines": [
+      [
+        18,
+        21,
+        "SLATE"
+      ],
+      [
+        18,
+        31,
+        "NOTES"
+      ],
+      [
+        18,
+        41,
+        "IDEAS"
+      ]
+    ],
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 3,
+    "name": "The Diptych",
+    "material": "Hinged oak · honey wax",
+    "motion": "A thought begins on the left and continues on the right.",
+    "ink": "#785022",
+    "pen": "#e4bd69",
+    "lines": [
+      [
+        10,
+        23,
+        "IDEA"
+      ],
+      [
+        10,
+        34,
+        "NOTE"
+      ],
+      [
+        39,
+        23,
+        "KEEP"
+      ],
+      [
+        39,
+        34,
+        "THIS"
+      ]
+    ],
+    "size": 0.72,
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 4,
+    "name": "Laurel & Stone",
+    "material": "Ivory marble · olive leaves",
+    "motion": "An olive-gold inscription appears beneath a laurel crown.",
+    "ink": "#69764b",
+    "pen": "#b4b982",
+    "lines": [
+      [
+        23,
+        22,
+        "SLATE"
+      ],
+      [
+        23,
+        30,
+        "NOTES"
+      ],
+      [
+        23,
+        38,
+        "IDEAS"
+      ]
+    ],
+    "size": 0.85,
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 5,
+    "name": "Mosaic",
+    "material": "Terracotta · cream tesserae",
+    "motion": "Cream pixel letters settle into a terracotta tablet.",
+    "ink": "#f0d4a5",
+    "pen": "#e8ba67",
+    "lines": [
+      [
+        19,
+        23,
+        "SLATE"
+      ],
+      [
+        19,
+        31,
+        "NOTES"
+      ],
+      [
+        19,
+        39,
+        "IDEAS"
+      ]
+    ],
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 6,
+    "name": "The Forum",
+    "material": "Sandstone · wax · vermilion",
+    "motion": "A little Roman archive writes a fresh inscription.",
+    "ink": "#7f4b20",
+    "pen": "#d4a461",
+    "lines": [
+      [
+        23,
+        31,
+        "SLATE"
+      ],
+      [
+        23,
+        38,
+        "NOTES"
+      ],
+      [
+        23,
+        45,
+        "IDEAS"
+      ]
+    ],
+    "size": 0.88,
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 7,
+    "name": "Red Thread",
+    "material": "Dark oak · a crimson ribbon",
+    "motion": "One thought above the ribbon. Another tucked below.",
+    "ink": "#dcbda0",
+    "pen": "#c69e68",
+    "lines": [
+      [
+        19,
+        15,
+        "SLATE"
+      ],
+      [
+        19,
+        23,
+        "NOTES"
+      ],
+      [
+        19,
+        49,
+        "IDEAS"
+      ]
+    ],
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 8,
+    "name": "The Archivist",
+    "material": "Basalt · bronze corner caps",
+    "motion": "Silver writing moves across the angled slate surface.",
+    "ink": "#d7dcce",
+    "pen": "#dcb15d",
+    "lines": [
+      [
+        5,
+        3,
+        "SLATE"
+      ],
+      [
+        5,
+        11,
+        "NOTES"
+      ],
+      [
+        5,
+        19,
+        "IDEAS"
+      ]
+    ],
+    "transform": "matrix(.82 -.57 .65 .43 12 34)",
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 9,
+    "name": "Night Notes",
+    "material": "Midnight slate · starlight gold",
+    "motion": "Blue-white notes appear as the little gold star twinkles.",
+    "ink": "#c4d7e5",
+    "pen": "#e7c171",
+    "lines": [
+      [
+        18,
+        26,
+        "SLATE"
+      ],
+      [
+        18,
+        35,
+        "NOTES"
+      ],
+      [
+        18,
+        44,
+        "IDEAS"
+      ]
+    ],
+    "loopSeconds": 4.8
+  },
+  {
+    "id": 10,
+    "name": "The Seal",
+    "material": "Pale stone · a carved S",
+    "motion": "A warm trace travels through the carved S, then fades.",
+    "ink": "#e1bf86",
+    "pen": "#e1bf86",
+    "seal": true,
+    "loopSeconds": 4.8
+  }
+]

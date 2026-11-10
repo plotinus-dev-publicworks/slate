@@ -1,0 +1,85 @@
+{
+  "name": "margin-notes",
+  "version": "1.1.0",
+  "description": "A quiet, persistent desktop workspace for your notes and ideas.",
+  "author": "Slate",
+  "license": "MIT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "start": "npm run build && electron .",
+    "test": "node --test tests/*.test.mjs",
+    "test:desktop": "node tests/desktop.cjs",
+    "package": "npm run build && electron-builder --linux tar.gz --publish never",
+    "package:win": "npm run build && electron-builder --win portable --publish never",
+    "package:mac": "npm run build && electron-builder --mac zip --publish never"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.10.0",
+    "@codemirror/lang-markdown": "^6.5.0",
+    "@codemirror/language": "^6.12.1",
+    "@codemirror/search": "^6.6.0",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.8",
+    "lucide-react": "^0.468.0",
+    "marked": "^17.0.0",
+    "dompurify": "^3.3.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@vitejs/plugin-react": "^5.1.0",
+    "electron": "^42.0.0",
+    "electron-builder": "^26.0.12",
+    "vite": "^7.2.0"
+  },
+  "build": {
+    "appId": "app.margin.notes",
+    "productName": "Slate",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "core/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "tar.gz"
+      ],
+      "category": "Office",
+      "icon": "build/icon.png",
+      "executableName": "slate"
+    },
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    },
+    "mac": {
+      "target": [
+        "zip"
+      ],
+      "category": "public.app-category.productivity"
+    }
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BC-works/slate.git"
+  },
+  "homepage": "https://github.com/BC-works/slate#readme",
+  "bugs": {
+    "url": "https://github.com/BC-works/slate/issues"
+  }
+}

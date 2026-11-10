@@ -1,0 +1,66 @@
+{
+  "concept": 7,
+  "revision": 3,
+  "introSeconds": 2.4,
+  "writingLoopSeconds": 5.2,
+  "independentPreviewState": [
+    "elapsedSeconds",
+    "paused",
+    "background"
+  ],
+  "derived": [
+    "introProgress",
+    "coverAngle",
+    "coverDepthOrder",
+    "ribbonPosition",
+    "zoom",
+    "writingCycleTime",
+    "visibleText",
+    "stylusPosition"
+  ],
+  "intro": [
+    [
+      "Closed",
+      0,
+      0.35
+    ],
+    [
+      "Untie",
+      0.35,
+      0.8
+    ],
+    [
+      "Fold front all the way behind",
+      0.8,
+      2
+    ],
+    [
+      "Settle open",
+      2,
+      2.4
+    ]
+  ],
+  "steadyState": "One visible writing surface. Cover, ribbon, binding and zoom stay fixed. Only writing and its stylus repeat.",
+  "invariants": [
+    "Intro transforms play once and freeze.",
+    "Cover finishes behind the body after a full 360-degree fold.",
+    "Only one writing surface exists.",
+    "No writing is attached to the folding cover.",
+    "Geometry is identical for every time after the introduction.",
+    "Only writing uses repeatCount indefinite.",
+    "Text clears between writing passes without closing the tablet.",
+    "Reduced motion shows a completed single-surface still.",
+    "No note, history, recency or persistence state changes."
+  ],
+  "transitions": {
+    "replayOpening": "Explicitly seek to zero and play.",
+    "writingLoop": "Explicitly seek past the one-time introduction.",
+    "seek": "Absolute, idempotent seek; derive all layers from one clock.",
+    "setPaused": "Absolute, idempotent; preserves current time."
+  },
+  "previewFormats": {
+    "fullGif": "Plays the introduction once and demonstrates two writing passes. No GIF looping extension.",
+    "writingGif": "Infinite loop of the already-open writing surface.",
+    "svg": "One-time opening followed by indefinitely repeating writing."
+  }
+}

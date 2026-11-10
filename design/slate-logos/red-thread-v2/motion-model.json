@@ -1,0 +1,79 @@
+{
+  "concept": 7,
+  "name": "Red Thread \u2014 Open & Write",
+  "loopSeconds": 8,
+  "framesPerSecond": 12,
+  "independentPreviewState": [
+    "elapsedSeconds",
+    "paused",
+    "background"
+  ],
+  "derived": [
+    "phase",
+    "coverAngle",
+    "centering",
+    "ribbonPosition",
+    "ribbonOpacity",
+    "visibleText",
+    "stylusPosition"
+  ],
+  "timeline": [
+    {
+      "from": 0,
+      "to": 0.64,
+      "phase": "Closed"
+    },
+    {
+      "from": 0.64,
+      "to": 1.2,
+      "phase": "Untying"
+    },
+    {
+      "from": 1.2,
+      "to": 2.16,
+      "phase": "Opening"
+    },
+    {
+      "from": 2.16,
+      "to": 4.8,
+      "phase": "Writing"
+    },
+    {
+      "from": 4.8,
+      "to": 5.84,
+      "phase": "Reading"
+    },
+    {
+      "from": 5.84,
+      "to": 6.8,
+      "phase": "Closing"
+    },
+    {
+      "from": 6.8,
+      "to": 7.44,
+      "phase": "Tying"
+    },
+    {
+      "from": 7.44,
+      "to": 8,
+      "phase": "Closed"
+    }
+  ],
+  "transitions": {
+    "setPaused": "Idempotent absolute setter; preserves elapsed time.",
+    "seek": "Idempotent absolute setter; derives every layer from the same clock.",
+    "replay": "Idempotently seek to zero, then play.",
+    "setBackground": "Idempotent; changes preview contrast only."
+  },
+  "invariants": [
+    "All layers share one loop duration and synchronized SVG time.",
+    "The ribbon is detached before the cover opens.",
+    "Only one face of the rotating cover is visible at a time.",
+    "Writing starts after the tablet is fully open.",
+    "Text resets while the tablet is closed.",
+    "The last pose equals the first pose.",
+    "Animation never mutates notes, editing history, recency, or persistence."
+  ],
+  "reducedMotion": "Show the completed open tablet as a still.",
+  "integration": "Selected concept 07. The animated SVG is used by the app logo; the closed still is used for the desktop icon."
+}

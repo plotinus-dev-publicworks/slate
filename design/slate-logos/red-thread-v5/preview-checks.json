@@ -1,0 +1,14 @@
+{
+  "introSeconds": 2.4,
+  "writingLoopSeconds": 5.2,
+  "coverFoldDegrees": 360,
+  "singleWritingSurface": true,
+  "introRunsOnceAndFreezes": true,
+  "introAnimationCount": 31,
+  "onlyWritingRepeats": true,
+  "geometryUnchangedAfterIntro": true,
+  "identicalRestartsChecked": 4,
+  "completedScribbleLines": 4,
+  "reducedMotionStill": true,
+  "rendererErrors": []
+}
