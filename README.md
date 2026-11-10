@@ -4,7 +4,7 @@
 
 Slate is a desktop notebook for passing thoughts, unfinished ideas, and the notes you want to find again. It combines text-editor tabs with a library sidebar and quiet groups. Write something, close the app, and pick up where you left off.
 
-Everything stays on your device. No account, subscription, or network connection is required.
+Your notes stay on your device. Writing works offline without an account or subscription. Optional update checks contact GitHub for app releases and never upload note contents.
 
 ![Slate desktop with tabs, groups, and a note open](docs/media/slate-desktop.png)
 
@@ -14,15 +14,23 @@ The Roman tablet beside the name opens once, folds its cover behind, and stays o
 
 ## Download
 
-Get the desktop builds from [GitHub Releases](https://github.com/BC-works/slate/releases/latest).
+Get the desktop builds from [GitHub Releases](https://github.com/BC-works/slate-downloads/releases/latest).
 
 | Platform | Start the app |
 | --- | --- |
-| Windows x64 | Extract the Windows ZIP, then open `Slate.exe`. |
-| Linux x64 | Extract the Linux archive, then run `./slate`. |
+| Windows x64 | Download and run `Slate-<version>-Setup-x64.exe`. |
+| Linux x64 | Make `Slate-<version>-x64.AppImage` executable and run it from a writable folder. |
 | macOS | Run from source or create a native build with `npm run package:mac`. |
 
-Keep the extracted files together. These are unsigned development builds. The Linux desktop build has been tested; the Windows build has been packaged but has not yet been run on Windows. A macOS download is not currently provided.
+These are unsigned development builds. Linux desktop behavior is tested; Windows packages and model tests run on Windows CI, while full Windows desktop installation/update interaction remains unverified. A macOS download is not currently provided. The Linux tar archive is available for manual installation.
+
+## Updates inside Slate
+
+Install version 1.2 or newer once using the Windows installer or Linux AppImage. Existing notes, groups, tabs, history, and preferences stay in the same library folder.
+
+Slate checks for published stable releases after opening. Use **Help → Check for updates** or the About button whenever you want. Choose **Download update**, then **Restart to install**. The app flushes pending text, saves the workspace, and creates a consistent backup before handing off to the installer. A save or backup error keeps Slate open and the verified update ready to retry. Normal closing does not silently install an update.
+
+Update downloads are public and need no GitHub credentials. The source repository remains private. Development, unpacked, portable, and unsigned macOS packages show a download link instead of trying to replace themselves. Update behavior and its invariants are specified in [docs/updates.md](docs/updates.md).
 
 ## What it does
 
@@ -125,17 +133,19 @@ GitHub Actions runs the model/storage tests and renderer build on pushes and pul
 Run these on the target operating system with its packaging tools installed:
 
 ```sh
-npm run package       # Linux tar.gz
-npm run package:win   # Windows portable executable
+npm run package       # Linux AppImage and tar.gz
+npm run package:win   # Windows NSIS installer
 npm run package:mac   # macOS ZIP
 ```
 
-Output goes to `release/`. Signing and notarization are not configured. Release downloads may also use an archive of an unpacked build; the Windows ZIP contains the complete app folder.
+Output goes to `release/`. Signing and notarization are not configured. The Windows installer and Linux AppImage support in-app updates; the tar archive supports manual replacement.
 
-The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs the model tests on both platforms and desktop integration tests on Linux, then publishes the app archives, source, and SHA-256 checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.1.0`.
+The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.2.0`.
 
 For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs or suggest improvements through [Issues](https://github.com/BC-works/slate/issues).
 
 ## License
 
 [MIT](LICENSE) © 2026 BC-works.
+
+The release operator then runs `npm run publish:downloads -- v1.2.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.

@@ -6,7 +6,7 @@ on:
       tag:
         description: Existing version tag to build and publish
         required: true
-        default: v1.1.0
+        default: v1.2.0
 
 permissions:
   contents: read
@@ -57,35 +57,21 @@ jobs:
           sudo apt-get install -y xvfb ffmpeg libgtk-3-0 libnss3 libgbm1 libasound2t64
       - name: Test the Linux desktop app
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run test:desktop
+        run: |
+          xvfb-run -a npm run test:desktop
+          xvfb-run -a npm run test:updates:desktop
       - name: Package the desktop app
-        run: npm exec -- electron-builder --${{ matrix.platform }} --dir --publish never
-      - name: Include documentation
-        shell: bash
-        env:
-          SLATE_PLATFORM: ${{ matrix.platform }}
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const target = `release/${process.env.SLATE_PLATFORM}-unpacked`;
-          for (const file of ['README.md', 'LICENSE', 'CONTRIBUTING.md']) fs.copyFileSync(file, `${target}/${file}`);
-          fs.cpSync('docs', `${target}/docs`, {recursive: true});
-          NODE
-      - name: Archive Linux app
-        if: runner.os == 'Linux'
-        run: tar -czf "release/Slate-${SLATE_VERSION}-linux-x64.tar.gz" --transform='s,^linux-unpacked,Slate,' -C release linux-unpacked
-      - name: Archive Windows app
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Rename-Item -Path release/win-unpacked -NewName Slate
-          Compress-Archive -Path release/Slate -DestinationPath "release/Slate-$env:SLATE_VERSION-Windows-x64.zip" -CompressionLevel Fastest
+        run: npm exec -- electron-builder --${{ matrix.platform }} --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}
           path: |
-            release/Slate-*.zip
+            release/Slate-*.exe
+            release/Slate-*.exe.blockmap
+            release/Slate-*.AppImage
             release/Slate-*.tar.gz
+            release/latest.yml
+            release/latest-linux.yml
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -131,8 +117,8 @@ jobs:
           const fs = require('node:fs');
           const crypto = require('node:crypto');
           const root = 'release-downloads';
-          const files = fs.readdirSync(root).filter(name => /\.(zip|tar\.gz)$/.test(name)).sort();
-          if (files.length !== 3) throw new Error('Expected Windows, Linux, and source archives');
+          const files = fs.readdirSync(root).filter(name => /\.(exe|blockmap|AppImage|zip|yml|tar\.gz)$/.test(name)).sort();
+          for (const required of ['latest.yml', 'latest-linux.yml', `Slate-${process.env.SLATE_VERSION}-Setup-x64.exe`, `Slate-${process.env.SLATE_VERSION}-x64.AppImage`]) if (!files.includes(required)) throw new Error(`Missing updater artifact: ${required}`);
           const sums = files.map(name => `${crypto.createHash('sha256').update(fs.readFileSync(`${root}/${name}`)).digest('hex')}  ${name}\n`).join('');
           fs.writeFileSync(`${root}/Slate-${process.env.SLATE_VERSION}-SHA256SUMS.txt`, sums);
           NODE
@@ -140,7 +126,7 @@ jobs:
         shell: bash
         run: |
           if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Slate $SLATE_VERSION" --draft --generate-notes
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Slate $SLATE_VERSION" --draft --notes-file "docs/releases/$RELEASE_TAG.md"
           fi
           gh release upload "$RELEASE_TAG" release-downloads/* --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -4,6 +4,7 @@ import {marked} from 'marked';
 import DOMPurify from 'dompurify';
 import {useLibrary} from './state.js';
 import {Editor} from './Editor.jsx';
+import {useUpdates,UpdatesPanel,updateLabel} from './Updates.jsx';
 import {shortcutAction} from '../core/shortcuts.mjs';
 import slateLogo from './assets/slate-red-thread.svg';
 import {title,revision,resolveRevision,sortedNotes,groups,searchNotes,backlinks} from '../core/model.mjs';
@@ -17,13 +18,15 @@ const dayKey=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMo
 
 export default function App(){
   const {state:s,live,issue,flush,retry,status,error,backupError}=useLibrary();
+  const updates=useUpdates();
   const [modal,setModal]=useState(null),[menu,setMenu]=useState(null),[findOpen,setFindOpen]=useState(false),[notice,setNotice]=useState(null),[closing,setClosing]=useState(false),[systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches);
-  const editor=useRef(null),searchRef=useRef(null),actions=useRef(null),noticeTimer=useRef(null),closingRef=useRef(false);
+  const editor=useRef(null),searchRef=useRef(null),actions=useRef(null),noticeTimer=useRef(null),closingRef=useRef(false),frozen=useRef(false);
   const notify=message=>{setNotice(message);clearTimeout(noticeTimer.current);noticeTimer.current=setTimeout(()=>setNotice(null),5500);};
-  const command=(type,payload)=>{try{return issue(type,payload);}catch(e){notify(e.message);}};
+  const command=(type,payload)=>{if(frozen.current)return;try{return issue(type,payload);}catch(e){notify(e.message);}};
   const open=id=>{if(live.current.notes[id]?.status==='trashed'){setModal({type:'trashPreview',id});return;}command('OPEN',{id});};
   const scope=value=>command('SIDEBAR',{scope:value,query:''});
   const action=async(name,target)=>{
+    if(frozen.current)return;
     if(typeof name==='object'){if(name.error)notify(name.error);return;}
     const state=live.current;if(!state)return;const id=target||state.workspace.active,n=state.notes[id],r=revision(state,id);
     try{
@@ -56,6 +59,7 @@ export default function App(){
         case 'settings':setModal({type:'settings'});break;
         case 'help':setModal({type:'help'});break;
         case 'about':setModal({type:'about'});break;
+        case 'updates':setModal({type:'updates'});await window.margin.updates('check');break;
         case 'groupNew':setModal({type:'groupNew'});break;
         case 'import': {const files=await window.margin.importFiles();for(const file of files)command('NEW',file);if(files.length)notify(`Imported ${files.length} ${files.length===1?'note':'notes'}.`);break;}
         case 'export':if(r){const file=await window.margin.exportNote({title:title(state,id),text:r.text});if(file)notify('Note exported.');}break;
@@ -70,13 +74,14 @@ export default function App(){
   useEffect(()=>{
     const media=matchMedia('(prefers-color-scheme: dark)'),update=e=>setSystemDark(e.matches);media.addEventListener('change',update);
     const off=window.margin?.onAction(value=>actions.current(value));
-    const closeOff=window.margin?.onClose(async()=>{
-      if(closingRef.current)return;closingRef.current=true;
-      editor.current?.blur();await new Promise(resolve=>setTimeout(resolve,0));setClosing(true);
-      try{const bounds=await window.margin.window('bounds');issue('WINDOW',bounds);await flush();window.margin.finishClose();}
-      catch(e){closingRef.current=false;setClosing(false);notify('Slate stayed open because your latest changes could not be saved. Retry saving before closing.');}
+    const closeOff=window.margin?.onClose(async intent=>{
+      if(closingRef.current)return;closingRef.current=intent.id;
+      editor.current?.blur();await new Promise(resolve=>setTimeout(resolve,0));if(closingRef.current!==intent.id)return;frozen.current=true;setClosing(intent.kind);
+      try{const bounds=await window.margin.window('bounds');if(closingRef.current!==intent.id)return;issue('WINDOW',bounds);await flush();if(closingRef.current===intent.id)window.margin.finishClose(intent.id);}
+      catch(e){if(closingRef.current!==intent.id)return;window.margin.cancelClose(intent.id,e.message);closingRef.current=false;frozen.current=false;setClosing(false);notify('Slate stayed open because your latest changes could not be saved. Retry saving before closing.');}
     });
-    return()=>{media.removeEventListener('change',update);off?.();closeOff?.();};
+    const cancelOff=window.margin?.onCloseCancelled(({id,message})=>{if(closingRef.current!==id)return;closingRef.current=false;frozen.current=false;setClosing(false);notify(message);});
+    return()=>{media.removeEventListener('change',update);off?.();closeOff?.();cancelOff?.();};
   },[flush,issue]);
   useEffect(()=>{
     const key=e=>{
@@ -132,13 +137,13 @@ export default function App(){
           <div className="document-heading"><div className="eyebrow">{n.dailyKey?'DAILY SCRATCHPAD':'YOUR SPACE TO THINK'}</div><h1 title="Double-click to rename" onDoubleClick={()=>action('rename')}>{title(s,active)}</h1><div className="document-meta"><span>Edited {dateText(n.lastEditAt)}</span><span className="meta-dot">·</span><span>{words} {words===1?'word':'words'}</span>{refs.length>0&&<><span className="meta-dot">·</span><button onClick={()=>setModal({type:'backlinks',id:active})}><Link2 size={12}/>{refs.length} linked {refs.length===1?'note':'notes'}</button></>}</div></div>
           <div className={`document-body ${v?.mode==='preview'?'previewing':''}`}><div className={v?.mode==='preview'?'editor-hidden':'editor-visible'}><Editor key={active} ref={editor} state={s} id={active} issue={command} live={live}/></div>{v?.mode==='preview'&&<Markdown text={r.text} onNote={open} notify={notify}/>}</div>
         </>:<div className="empty-workspace"><div className="empty-mark"><Logo/></div><p className="eyebrow">MAKE A LITTLE ROOM</p><h1>For whatever’s on your mind.</h1><p>A passing thought. A plan taking shape.<br/>Something worth keeping.</p><button className="primary-button" onClick={()=>action('new')}><Plus size={16}/>Write a new note<kbd>{shortcut} N</kbd></button><button className="text-button" onClick={()=>action('daily')}><CalendarDays size={14}/>Open today’s scratchpad</button><div className="empty-footnote"><ShieldCheck size={13}/>Saved automatically. Kept on your device.</div></div>}
-        <footer className="statusbar"><span className={`save-status ${status==='error'?'error':''}`} role="status" data-testid="save-status">{status==='saving'?<Loader2 size={12} className="spin"/>:status==='error'?<AlertCircle size={12}/>:<Check size={12}/>}<span>{status==='saving'?'Saving…':status==='error'?'Not saved':'Saved locally'}</span></span>{n&&<div className="status-right"><span>Ln {line}, Col {column}</span><button onClick={()=>action('preview')}>{v?.mode==='preview'?'Preview':'Markdown'}</button><span>UTF-8</span><IconButton label="Distraction-free mode" onClick={()=>action('focus')}><Focus size={13}/></IconButton></div>}</footer>
+        <footer className="statusbar"><span className={`save-status ${status==='error'?'error':''}`} role="status" data-testid="save-status">{status==='saving'?<Loader2 size={12} className="spin"/>:status==='error'?<AlertCircle size={12}/>:<Check size={12}/>}<span>{status==='saving'?'Saving…':status==='error'?'Not saved':'Saved locally'}</span></span>{updates&&['available','downloading','ready','preparing','error'].includes(updates.phase)&&<button className="update-status" onClick={()=>action('updates')}><Download size={12}/>{updateLabel(updates)}</button>}{n&&<div className="status-right"><span>Ln {line}, Col {column}</span><button onClick={()=>action('preview')}>{v?.mode==='preview'?'Preview':'Markdown'}</button><span>UTF-8</span><IconButton label="Distraction-free mode" onClick={()=>action('focus')}><Focus size={13}/></IconButton></div>}</footer>
       </main>
     </div>
     {menu&&<div className="popup-menu" role="menu" style={{left:menu.x,top:menu.y}} onClick={e=>e.stopPropagation()}>{contextItems.map(([label,fn,Icon=FileText],i)=>label==='-'?<div className="menu-separator" key={i}/>:<button role="menuitem" key={label} onClick={()=>{setMenu(null);fn();}}><Icon size={14}/><span>{label}</span></button>)}</div>}
-    {modal&&<Dialog modal={modal} state={s} command={command} close={()=>setModal(null)} action={action} editor={editor} open={open} notify={notify}/>}
+    {modal&&<Dialog modal={modal} state={s} command={command} close={()=>setModal(null)} action={action} editor={editor} open={open} notify={notify} updates={updates}/>}
     {notice&&<div className="toast" role="status"><Check size={15}/><span>{notice}</span><IconButton label="Dismiss notification" onClick={()=>setNotice(null)}><X size={13}/></IconButton></div>}
-    {closing&&<div className="closing-overlay"><Loader2 size={22} className="spin"/>Saving your workspace…</div>}
+    {closing&&<div className="closing-overlay"><Loader2 size={22} className="spin"/>{closing==='update'?'Saving and backing up before installing…':'Saving your workspace…'}</div>}
   </div>;
 }
 
@@ -148,7 +153,7 @@ function menuDefinitions(kind,action){
   if(kind==='Edit')return [entry('Undo','undo',RotateCcw),entry('Redo','redo',History),['-'],entry('Cut','cut',Type),entry('Copy','copy',Copy),entry('Paste','paste',FileText),entry('Select all','selectAll',Type),['-'],entry('Find / replace','find',Search),entry('Search all notes','search',Search)];
   if(kind==='View')return [entry('Toggle sidebar','sidebar',PanelLeft),entry('Distraction-free mode','focus',Focus),entry('Markdown preview','preview',BookOpen),['-'],entry('Word wrap','wrap',Type),entry('Line numbers','lines',Type),entry('Larger text','larger',Plus),entry('Smaller text','smaller',Minus),['-'],entry('Appearance…','settings',Settings)];
   if(kind==='Note')return [entry('Rename…','rename',PenLine),entry('Pin / unpin','pin',Pin),entry('Move to group…','move',Folder),entry('Insert note link…','link',Link2),entry('Version history','history',History),['-'],entry('Archive / restore','archive',Archive),entry('Move to Trash','trash',Trash2)];
-  return [entry('Welcome & shortcuts','help',BookOpen),entry('About Slate','about',Logo),entry('Open library folder','showData',HardDrive)];
+  return [entry('Welcome & shortcuts','help',BookOpen),entry('Check for updates…','updates',Download),entry('About Slate','about',Logo),entry('Open library folder','showData',HardDrive)];
 }
 
 function Markdown({text,onNote,notify}){
@@ -156,7 +161,7 @@ function Markdown({text,onNote,notify}){
   return <article className="markdown-preview" onClick={e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();const href=a.getAttribute('href')||'';if(href.startsWith('note:'))onNote(href.slice(5));else if(/^https?:/.test(href))window.margin.external(href).catch(e=>notify(e.message));}} dangerouslySetInnerHTML={{__html:html}}/>;
 }
 
-function Dialog({modal:m,state:s,command,close,action,editor,open,notify}){
+function Dialog({modal:m,state:s,command,close,action,editor,open,notify,updates}){
   const n=s.notes[m.id],r=revision(s,m.id);
   const [value,setValue]=useState(m.type==='rename'?r?.title||title(s,m.id):s.groups[m.id]?.name||''),[filter,setFilter]=useState(''),[selected,setSelected]=useState(n?.head),[localError,setLocalError]=useState(''),[backups,setBackups]=useState([]);
   const panel=useRef(null),previousFocus=useRef(document.activeElement);
@@ -164,7 +169,7 @@ function Dialog({modal:m,state:s,command,close,action,editor,open,notify}){
   useEffect(()=>{if(m.type==='settings')window.margin.backups().then(setBackups).catch(e=>setLocalError(e.message));},[m.type]);
   const submit=(type,payload)=>{try{command(type,payload);close();}catch(e){setLocalError(e.message);}};
   const groupSubmit=e=>{e.preventDefault();const name=value.trim();if(!name){setLocalError('Give your group a name.');return;}if(groups(s).some(g=>g.id!==m.id&&g.name.toLowerCase()===name.toLowerCase())){setLocalError('A group with this name already exists.');return;}submit(m.type==='groupNew'?'GROUP_NEW':'GROUP_RENAME',{id:m.id,name});};
-  const headings={rename:'Rename note',groupNew:'A group for your thoughts',groupRename:'Rename group',groupDelete:'Delete this group?',move:'Move to a group',link:'Connect your thoughts',history:'Version history',trashPreview:'In the quiet corner',purge:'Delete this note permanently?',settings:'Make yourself at home',about:'A little room to think.',help:'Welcome to Slate',backlinks:'Connected notes'};
+  const headings={rename:'Rename note',groupNew:'A group for your thoughts',groupRename:'Rename group',groupDelete:'Delete this group?',move:'Move to a group',link:'Connect your thoughts',history:'Version history',trashPreview:'In the quiet corner',purge:'Delete this note permanently?',settings:'Make yourself at home',about:'A little room to think.',updates:'Slate updates',help:'Welcome to Slate',backlinks:'Connected notes'};
   let content;
   if(['rename','groupNew','groupRename'].includes(m.type))content=<form onSubmit={m.type==='rename'?e=>{e.preventDefault();submit('RENAME',{id:m.id,title:value});}:groupSubmit}><p className="dialog-description">{m.type==='rename'?'An empty title follows the first line of your note.':'A simple home for notes that belong together.'}</p><label className="field-label">{m.type==='rename'?'NOTE TITLE':'GROUP NAME'}<input autoFocus aria-label={m.type==='rename'?'Note title':'Group name'} value={value} onChange={e=>setValue(e.target.value)} maxLength={m.type==='rename'?300:100} placeholder={m.type==='rename'?'Follow the first line':'e.g. Personal, Work, Someday'}/></label>{localError&&<p className="inline-error" role="alert">{localError}</p>}<div className="dialog-footer"><button className="secondary-button" type="button" onClick={close}>Cancel</button><button className="primary-button" type="submit">{m.type==='groupNew'?'Create group':'Save'}</button></div></form>;
   else if(m.type==='groupDelete')content=<><p className="dialog-description">Notes in <strong>{s.groups[m.id]?.name}</strong> will become ungrouped. All their text and history stay in your library.</p><div className="dialog-footer"><button className="secondary-button" onClick={close}>Keep group</button><button className="danger-button" onClick={()=>submit('GROUP_DELETE',{id:m.id})}>Delete group</button></div></>;
@@ -175,6 +180,7 @@ function Dialog({modal:m,state:s,command,close,action,editor,open,notify}){
   else if(m.type==='purge')content=<><p className="dialog-description">This removes “{title(s,m.id)}” and its version history from your live library. This action cannot be undone. Copies in older backups remain until backup rotation.</p><div className="dialog-footer"><button className="secondary-button" onClick={close}>Keep in Trash</button><button className="danger-button" onClick={()=>submit('PURGE',{id:m.id})}>Delete permanently</button></div></>;
   else if(m.type==='settings')content=<><p className="dialog-description">A workspace that feels like yours.</p><label className="field-label">COLOR THEME</label><div className="theme-options">{[['dark','Midnight',Moon],['paper','Paper',Sun],['forest','Forest',Leaf],['system','System',Monitor]].map(([theme,label,Icon])=><button key={theme} aria-pressed={s.prefs.theme===theme} className={`theme-option ${s.prefs.theme===theme?'selected':''}`} onClick={()=>command('PREF',{theme})}><div className={`theme-swatch swatch-${theme}`}><div/><span/><span/></div><span><Icon size={13}/>{label}{s.prefs.theme===theme&&<Check size={13}/>}</span></button>)}</div><div className="settings-divider"/><div className="settings-row"><label htmlFor="font">Writing font</label><select id="font" value={s.prefs.font} onChange={e=>command('PREF',{font:e.target.value})}><option value="sans">Modern sans</option><option value="mono">Monospace</option><option value="serif">Classic serif</option></select></div><div className="settings-row"><label htmlFor="font-size">Text size</label><div className="size-input"><button aria-label="Decrease font size" onClick={()=>command('PREF',{fontSize:s.prefs.fontSize-1})}><Minus size={13}/></button><span>{s.prefs.fontSize} px</span><button aria-label="Increase font size" onClick={()=>command('PREF',{fontSize:s.prefs.fontSize+1})}><Plus size={13}/></button></div></div>{[['wrap','Wrap long lines'],['lineNumbers','Show line numbers']].map(([key,label])=><div className="settings-row" key={key}><span>{label}</span><button role="switch" aria-checked={s.prefs[key]} aria-label={label} className={`toggle ${s.prefs[key]?'on':''}`} onClick={()=>command('PREF',{[key]:!s.prefs[key]})}><span/></button></div>)}<div className="settings-divider"/><div className="settings-row"><div><strong>Your notes stay here</strong><small>Stored locally. Backed up every 5 minutes.</small></div><ShieldCheck size={20}/></div><div className="backup-info">{backups.length?`Latest backup: ${backups[0].name.replace(/^margin-/,'').slice(0,16).replace('T',' ')}`:'Your first backup will appear here.'}</div><div className="settings-buttons"><button className="secondary-button" onClick={async()=>{await action('backup');setBackups(await window.margin.backups());}}><ShieldCheck size={14}/>Back up now</button><button className="text-button" onClick={()=>action('showData')}>Open library folder<ArrowUpRight size={13}/></button></div></>;
   else if(m.type==='help')content=<><p className="dialog-description">Your library remembers your notes. Your workspace remembers where you left off.</p><div className="shortcut-list">{[['New note','N'],['Close tab (keep note)','W'],['Find / replace','F'],['Search all notes','Shift F'],['Export note','Shift S'],['Appearance',','],['Markdown preview','Shift P'],['Daily scratchpad','Shift D'],['Distraction-free mode','Shift Enter']].map(([label,key])=><div key={label}><span>{label}</span><kbd>{shortcut} {key}</kbd></div>)}</div><p className="fine-print">Drag tabs to reorder them. Drag a note onto a group to move it. Right-click notes and groups for more options. Double-click a note’s heading to rename it.</p></>;
-  else content=<div className="about-content"><Logo/><p>A quiet, persistent home for your ideas.</p><span>Slate {__APP_VERSION__}</span><p className="fine-print">Built for the thoughts you haven’t finished yet.<br/>Your notes live on your device. No account required.</p></div>;
+  else if(m.type==='updates')content=<UpdatesPanel updates={updates} run={kind=>window.margin.updates(kind).catch(error=>notify(error.message))}/>;
+  else content=<div className="about-content"><Logo/><p>A quiet, persistent home for your ideas.</p><span>Slate {updates?.currentVersion||__APP_VERSION__}</span><button className="secondary-button" onClick={()=>action('updates')}><Download size={14}/>Check for updates</button><p className="fine-print">Built for the thoughts you haven’t finished yet.<br/>Your notes live on your device. No account required.</p></div>;
   return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}><section ref={panel} role="dialog" aria-modal="true" aria-label={headings[m.type]||'Slate'} className={`dialog dialog-${m.type}`} onKeyDown={e=>{if(e.key==='Tab'){const els=[...panel.current.querySelectorAll('button:not(:disabled),input,select,[tabindex="0"]')];if(e.shiftKey&&document.activeElement===els[0]){e.preventDefault();els.at(-1)?.focus();}else if(!e.shiftKey&&document.activeElement===els.at(-1)){e.preventDefault();els[0]?.focus();}}}}><header><h2>{headings[m.type]||'Slate'}</h2><IconButton label="Close dialog" onClick={close}><X size={18}/></IconButton></header>{content}</section></div>;
 }

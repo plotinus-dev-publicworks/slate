@@ -4,6 +4,8 @@ Branding note: the display name is Slate; the existing application ID and `Margi
 
 This document describes the implemented first version. `transition(state, command)` is pure: it reads no clock, generates no IDs, and performs no I/O. A command carries its unique operation ID, timestamp, type, and payload. Invalid commands throw before changing authoritative state.
 
+In-app update and close-handoff semantics extend this contract in [updates.md](updates.md). No new persistent library fields are introduced.
+
 ## Independent logical state
 
 `emptyState()` in `core/model.mjs` is the complete persistent schema. It contains notes, immutable revisions, groups, workspace, preferences, find/replace inputs, window geometry, and a monotonically increasing change sequence.

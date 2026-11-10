@@ -2,7 +2,10 @@ const {app,BrowserWindow,Menu,ipcMain,dialog,shell,screen}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs');
 const {randomUUID}=require('node:crypto');
-let win,store,model,shortcutAction,closing=false,allowClose=false,lastBackupSeq=-1,lastBackupError=null;
+const {UpdateController}=require('../core/update-controller.cjs');
+const {CloseCoordinator}=require('../core/close-coordinator.cjs');
+const closeCoordinator=new CloseCoordinator();
+let win,store,model,shortcutAction,updates,allowClose=false,lastBackupSeq=-1,lastBackupError=null,updateCheckStarted=false;
 app.setName('Slate');
 // Preserve the existing library location and single-instance identity across the rename.
 app.setPath('userData',process.env.MARGIN_DATA_DIR||path.join(app.getPath('appData'),'Margin'));
@@ -22,7 +25,7 @@ function menu(){
     {label:'View',submenu:[item('Toggle Sidebar','sidebar','CmdOrCtrl+\\'),item('Distraction-free Mode','focus','CmdOrCtrl+Shift+Enter'),item('Markdown Preview','preview','CmdOrCtrl+Shift+P'),item('Word Wrap','wrap'),item('Line Numbers','lines'),{type:'separator'},item('Larger Text','larger','CmdOrCtrl+='),item('Smaller Text','smaller','CmdOrCtrl+-'),item('Appearance…','settings','CmdOrCtrl+,'),{type:'separator'},{role:'togglefullscreen'}]},
     {label:'Note',submenu:[item('Rename…','rename'),item('Pin / Unpin','pin'),item('Move to Group…','move'),item('Insert Note Link…','link'),item('Version History','history'),{type:'separator'},item('Archive Note','archive'),item('Move to Trash','trash')]},
     {label:'Window',submenu:[{role:'minimize'},{role:'zoom'},...(process.platform==='darwin'?[{role:'front'}]:[])]},
-    {label:'Help',submenu:[item('Welcome & Shortcuts','help'),item('About Slate','about'),item('Open Library Folder','showData')]}
+    {label:'Help',submenu:[item('Welcome & Shortcuts','help'),item('Check for Updates…','updates'),item('About Slate','about'),item('Open Library Folder','showData')]}
   ];Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 async function start(){
@@ -32,11 +35,29 @@ async function start(){
   if(!Object.keys(store.state.notes).length&&store.state.seq===0){
     store.dispatch({id:randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{title:'A little room to think',text:'# A little room to think\n\nWelcome to Slate. A quiet place for unfinished thoughts,\nsmall discoveries, and the things you want to come back to.\n\nNothing to save. Just start writing.\n\n## Make yourself at home\n\n• Create a note with Ctrl / ⌘ N.\n• Organize notes into groups in the sidebar.\n• Close a tab whenever you like. Your note stays in the library.\n• Find anything with Ctrl / ⌘ Shift F.\n• Try a different theme in Appearance.\n\nEvery note, tab, and little detail of your workspace comes\nback when you do.\n\n---\n\nYour next thought starts here.\n'}});
   }
-  registerIPC();menu();createWindow();
+  createUpdates();registerIPC();menu();createWindow();
   try{backupNow();}catch{}
   const timer=setInterval(()=>{if(store.state.seq!==lastBackupSeq){try{backupNow();}catch{}}},5*60*1000);timer.unref();
 }
 function backupNow(){try{const result=store.backup();lastBackupSeq=store.state.seq;lastBackupError=null;emit({backupError:null});return result;}catch(e){lastBackupError=e.message;emit({backupError:e.message});throw e;}}
+function requestClose(kind){
+  const intent=closeCoordinator.request(kind);if(intent.fresh)win?.webContents.send('closing',{id:intent.id,kind:intent.kind});return intent;
+}
+function cancelClose(id,message){
+  const intent=closeCoordinator.cancel(id);if(!intent)return;
+  allowClose=false;updates?.preparationFailed(new Error(message));
+  win?.webContents.send('close-cancelled',{id,message});
+}
+function createUpdates(){
+  const fixture=!app.isPackaged&&process.env.MARGIN_TEST_UPDATER==='1';
+  const unsupported=fixture?null:!app.isPackaged?'Install Slate using the Windows installer or Linux AppImage to enable in-app updates.':process.platform==='win32'&&!process.env.PORTABLE_EXECUTABLE_FILE&&fs.existsSync(path.join(path.dirname(process.execPath),'Uninstall Slate.exe'))?null:process.platform==='linux'&&process.env.APPIMAGE?null:'This package cannot install updates. Use the Windows installer or Linux AppImage from the downloads page.';
+  updates=new UpdateController({version:app.getVersion(),unsupported,createUpdater:()=>{
+    if(fixture)return require('../tests/update-fixture.cjs').createUpdater({app,dataPath:app.getPath('userData')});
+    const {NsisUpdater,AppImageUpdater}=require('electron-updater');
+    return process.platform==='win32'?new NsisUpdater():new AppImageUpdater();
+  },prepareInstall:()=>requestClose('update'),installFailed:error=>{if(closeCoordinator.pending)cancelClose(closeCoordinator.pending.id,error.message);}});
+  updates.on('change',snapshot=>win?.webContents.send('update-state',snapshot));
+}
 function createWindow(){
   const saved=store.state.window, displays=screen.getAllDisplays();
   const visible=Number.isFinite(saved.x)&&Number.isFinite(saved.y)&&displays.some(d=>saved.x<d.workArea.x+d.workArea.width-100&&saved.x+saved.width>d.workArea.x+100&&saved.y<d.workArea.y+d.workArea.height-80&&saved.y+saved.height>d.workArea.y+80);
@@ -51,16 +72,19 @@ function createWindow(){
     if(action){event.preventDefault();emit(action);}
   });
   win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault();});
+  win.webContents.on('did-start-loading',()=>{if(closeCoordinator.pending)cancelClose(closeCoordinator.pending.id,'The workspace reopened before closing completed.');});
   win.webContents.on('render-process-gone',()=>{
+    if(closeCoordinator.pending)cancelClose(closeCoordinator.pending.id,'The editor stopped while preparing to close.');
     const result=dialog.showMessageBoxSync(win,{type:'error',buttons:['Reopen workspace','Quit'],message:'The editor stopped unexpectedly.',detail:'Your committed notes are safe. Reopen the workspace to recover them.'});
     if(result===0)win.reload();else{allowClose=true;app.quit();}
   });
-  win.on('close',event=>{if(!allowClose){event.preventDefault();if(!closing){closing=true;win.webContents.send('closing');}}});
+  win.on('close',event=>{if(!allowClose){event.preventDefault();requestClose('quit');}});
 }
 function own(event){if(event.sender!==win?.webContents)throw new Error('Unknown window.');}
 function registerIPC(){
-  ipcMain.handle('load',e=>{own(e);closing=false;return {state:store.state,dataPath:app.getPath('userData'),backupError:lastBackupError};});
-  ipcMain.handle('dispatch',(e,c)=>{own(e);if(process.env.MARGIN_TRACE)console.error('[margin-command]',c.type,store.state.seq);return store.dispatch(c);});
+  ipcMain.handle('load',e=>{own(e);if(!updateCheckStarted){updateCheckStarted=true;setImmediate(()=>updates.check());}return {state:store.state,dataPath:app.getPath('userData'),backupError:lastBackupError};});
+  ipcMain.handle('updates',(e,action)=>{own(e);if(action==='get')return updates.snapshot();if(action==='check')return updates.check();if(action==='download')return updates.download();if(action==='install')return updates.requestInstall();throw new Error('Unknown update action.');});
+  ipcMain.handle('dispatch',(e,c)=>{own(e);if(closeCoordinator.pending?.finished)throw new Error('The workspace is closing.');if(process.env.MARGIN_TRACE)console.error('[margin-command]',c.type,store.state.seq);return store.dispatch(c);});
   ipcMain.handle('import',async e=>{own(e);const result=await dialog.showOpenDialog(win,{title:'Import notes',properties:['openFile','multiSelections'],filters:[{name:'Text & Markdown',extensions:['txt','md','markdown','text']},{name:'All Files',extensions:['*']}]});if(result.canceled)return [];return result.filePaths.map(file=>{const size=fs.statSync(file).size;if(size>10*1024*1024)throw new Error('Notes must be smaller than 10 MB.');return {text:fs.readFileSync(file,'utf8'),title:path.basename(file,path.extname(file))};});});
   ipcMain.handle('export',async(e,p)=>{own(e);const result=await dialog.showSaveDialog(win,{title:'Export note',defaultPath:safeName(p.title)+'.md',filters:[{name:'Markdown',extensions:['md']},{name:'Plain Text',extensions:['txt']}]});if(result.canceled)return null;atomicWrite(result.filePath,String(p.text));return result.filePath;});
   ipcMain.handle('export-all',async e=>{own(e);const snapshot=structuredClone(store.state);const result=await dialog.showOpenDialog(win,{title:'Choose a folder for your notes',properties:['openDirectory','createDirectory']});if(result.canceled)return null;const root=path.join(result.filePaths[0],`Slate export ${new Date().toISOString().replace(/[:.]/g,'-')}`);fs.mkdirSync(root,{recursive:true});for(const n of Object.values(snapshot.notes)){if(n.status==='trashed')continue;const group=n.groupId?snapshot.groups[n.groupId].name:'Ungrouped';const dir=path.join(root,n.status==='archived'?'Archive':'Notes',`${safeName(group)}${n.groupId?' '+safeName(n.groupId):''}`);fs.mkdirSync(dir,{recursive:true});atomicWrite(path.join(dir,`${safeName(model.title(snapshot,n.id))}-${safeName(n.id)}.md`),model.revision(snapshot,n.id).text);}return root;});
@@ -70,7 +94,16 @@ function registerIPC(){
   ipcMain.handle('external',(e,url)=>{own(e);if(typeof url==='string'&&/^https?:\/\//i.test(url))return shell.openExternal(url);throw new Error('Only web links can open in the browser.');});
   ipcMain.handle('window',(e,action)=>{own(e);if(action==='minimize')win.minimize();else if(action==='maximize'){win.isMaximized()?win.unmaximize():win.maximize();}else if(action==='close')win.close();else if(action==='bounds')return {...win.getNormalBounds(),maximized:win.isMaximized()};});
   ipcMain.handle('edit',(e,action)=>{own(e);if(['cut','copy','paste','selectAll','undo','redo'].includes(action))win.webContents[action]();});
-  ipcMain.on('finish-close',e=>{own(e);allowClose=true;app.quit();});
+  ipcMain.on('cancel-close',(e,{id,message})=>{own(e);cancelClose(id,String(message||'Your latest changes could not be saved.'));});
+  ipcMain.on('finish-close',(e,id)=>{
+    own(e);const intent=closeCoordinator.finish(id);if(!intent)return;
+    try{
+      if(intent.kind==='update'){
+        if(updates.snapshot().phase!=='preparing')throw new Error('The update is no longer ready to install.');
+        backupNow();allowClose=true;updates.installPrepared();
+      }else{allowClose=true;app.quit();}
+    }catch(error){cancelClose(id,error.message);}
+  });
 }
 function safeName(value){return String(value).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/[. ]+$/,'').slice(0,100)||'Untitled';}
 function atomicWrite(file,text){const temp=file+'.'+randomUUID()+'.tmp';let fd;try{fd=fs.openSync(temp,'wx');fs.writeFileSync(fd,text,'utf8');fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;fs.renameSync(temp,file);}catch(e){if(fd!==undefined)fs.closeSync(fd);try{fs.unlinkSync(temp);}catch{}throw e;}}

@@ -11,8 +11,12 @@ contextBridge.exposeInMainWorld('margin',{
   external:url=>ipcRenderer.invoke('external',url),
   window:action=>ipcRenderer.invoke('window',action),
   edit:action=>ipcRenderer.invoke('edit',action),
+  updates:action=>ipcRenderer.invoke('updates',action),
+  onUpdate:callback=>{const handler=(_,snapshot)=>callback(snapshot);ipcRenderer.on('update-state',handler);return()=>ipcRenderer.removeListener('update-state',handler);},
   platform:process.platform,
   onAction:callback=>{const handler=(_,action)=>callback(action);ipcRenderer.on('action',handler);return()=>ipcRenderer.removeListener('action',handler);},
-  onClose:callback=>{const handler=()=>callback();ipcRenderer.on('closing',handler);return()=>ipcRenderer.removeListener('closing',handler);},
-  finishClose:()=>ipcRenderer.send('finish-close')
+  onClose:callback=>{const handler=(_,intent)=>callback(intent);ipcRenderer.on('closing',handler);return()=>ipcRenderer.removeListener('closing',handler);},
+  onCloseCancelled:callback=>{const handler=(_,intent)=>callback(intent);ipcRenderer.on('close-cancelled',handler);return()=>ipcRenderer.removeListener('close-cancelled',handler);},
+  cancelClose:(id,message)=>ipcRenderer.send('cancel-close',{id,message}),
+  finishClose:id=>ipcRenderer.send('finish-close',id)
 });

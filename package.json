@@ -1,6 +1,6 @@
 {
   "name": "margin-notes",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A quiet, persistent desktop workspace for your notes and ideas.",
   "author": "Slate",
   "license": "MIT",
@@ -12,9 +12,11 @@
     "start": "npm run build && electron .",
     "test": "node --test tests/*.test.mjs",
     "test:desktop": "node tests/desktop.cjs",
-    "package": "npm run build && electron-builder --linux tar.gz --publish never",
-    "package:win": "npm run build && electron-builder --win portable --publish never",
-    "package:mac": "npm run build && electron-builder --mac zip --publish never"
+    "package": "npm run build && electron-builder --linux --publish never",
+    "package:win": "npm run build && electron-builder --win --publish never",
+    "package:mac": "npm run build && electron-builder --mac zip --publish never",
+    "test:updates:desktop": "node tests/updates-desktop.cjs",
+    "publish:downloads": "node scripts/publish-downloads.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.0",
@@ -23,11 +25,13 @@
     "@codemirror/search": "^6.6.0",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.38.8",
+    "dompurify": "^3.3.0",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.468.0",
     "marked": "^17.0.0",
-    "dompurify": "^3.3.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "semver": "^7.8.6"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
@@ -47,28 +51,47 @@
       "electron/**/*",
       "core/**/*",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "linux": {
       "target": [
+        "AppImage",
         "tar.gz"
       ],
       "category": "Office",
       "icon": "build/icon.png",
-      "executableName": "slate"
+      "executableName": "slate",
+      "artifactName": "Slate-${version}-${arch}.${ext}"
     },
     "win": {
       "target": [
-        "portable"
+        "nsis"
       ],
       "icon": "build/icon.ico",
-      "signExecutable": false
+      "signExecutable": false,
+      "artifactName": "Slate-${version}-Setup-${arch}.${ext}"
     },
     "mac": {
       "target": [
         "zip"
       ],
       "category": "public.app-category.productivity"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "BC-works",
+        "repo": "slate-downloads",
+        "private": false,
+        "releaseType": "release"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
     }
   },
   "engines": {
