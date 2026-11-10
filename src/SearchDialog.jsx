@@ -1,6 +1,7 @@
-import React,{useEffect,useId,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useId,useRef,useState,useMemo} from 'react';
 import {Search,X,FileText,Archive,Pin} from 'lucide-react';
 import {searchNotes,title,revision} from '../core/model.mjs';
+import {VirtualList} from './VirtualList.jsx';
 
 function Highlight({text,query}){
   const at=query?text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()):-1;
@@ -9,14 +10,15 @@ function Highlight({text,query}){
 function snippet(text,query){
   const clean=text.replace(/\n/g,' ').trim(),at=query?clean.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()):-1;
   const start=Math.max(0,at-65),end=Math.min(clean.length,start+185);
-  return `${start?'…':''}${clean.slice(start,end)}${end<clean.length?'…':''}`;
+  return JSON.parse(JSON.stringify(`${start?'…':''}${clean.slice(start,end)}${end<clean.length?'…':''}`));
 }
 export function SearchDialog({state,command,close,choose}){
-  const query=state.workspace.query,rows=searchNotes(state,query,'all');
+  const query=state.workspace.query,rows=useMemo(()=>searchNotes(state,query,'all'),[state.notes,query]),excerpts=useMemo(()=>new Map(),[state.notes,query]);
+  const bodySnippet=note=>{if(excerpts.has(note.id))return excerpts.get(note.id);const text=snippet(revision(state,note.id).text,query);excerpts.set(note.id,text);if(excerpts.size>64)excerpts.delete(excerpts.keys().next().value);return text;};
   const [selected,setSelected]=useState(null),panel=useRef(null),input=useRef(null),list=useRef(null),previousFocus=useRef(document.activeElement),prefix=useId();
   const active=rows.find(note=>note.id===selected)?.id||rows[0]?.id||null,listId=`${prefix}-results`;
   useEffect(()=>{input.current?.focus();input.current?.select();return()=>{if(previousFocus.current?.isConnected)previousFocus.current.focus();};},[]);
-  useEffect(()=>{list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});},[active,query]);
+  useLayoutEffect(()=>{list.current?.scrollToIndex(rows.findIndex(note=>note.id===active));},[active,query,rows]);
   const select=id=>{if(rows.some(note=>note.id===id))choose(id);};
   const key=event=>{
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}
@@ -33,12 +35,10 @@ export function SearchDialog({state,command,close,choose}){
       <header><h2 id={`${prefix}-heading`}>Search notes</h2><button className="icon-button" aria-label="Close search" onClick={close}><X size={19}/></button></header>
       <div className="search-dialog-input"><Search size={20}/><input ref={input} aria-label="Search notes" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls={listId} aria-activedescendant={active?`${prefix}-${active}`:undefined} placeholder="Search titles and note contents" value={query} onChange={event=>command('SIDEBAR',{query:event.target.value})}/>{query&&<button className="icon-button" aria-label="Clear search" onClick={()=>{command('SIDEBAR',{query:''});input.current?.focus();}}><X size={17}/></button>}</div>
       <div className="search-result-summary" role="status">{rows.length} {rows.length===1?'note':'notes'}{query?' found':' · Active and archived notes'}</div>
-      <div className="search-results" ref={list} role="listbox" id={listId} aria-label="Matching notes">
-        {rows.map(note=><button key={note.id} id={`${prefix}-${note.id}`} type="button" role="option" aria-selected={note.id===active} tabIndex={-1} className="search-result" onClick={()=>select(note.id)}>
-          <FileText size={19}/><span className="search-result-content"><strong><Highlight text={title(state,note.id)} query={query}/></strong><small><Highlight text={snippet(revision(state,note.id).text,query)||'Empty note'} query={query}/></small><span className="search-result-meta">{note.groupId&&<span>{state.groups[note.groupId].name}</span>}{note.pinned&&<span><Pin size={12}/>Pinned</span>}{note.status==='archived'&&<span><Archive size={12}/>Archived</span>}</span></span>
-        </button>)}
-        {!rows.length&&<p className="search-no-results">No matching notes.</p>}
-      </div>
+      <VirtualList className="search-results virtual-search-list" ref={list} items={rows} rowHeight={148} role="listbox" id={listId} aria-label="Matching notes" renderItem={note=><button key={note.id} id={`${prefix}-${note.id}`} type="button" role="option" aria-selected={note.id===active} tabIndex={-1} className="search-result" onClick={()=>select(note.id)}>
+          <FileText size={19}/><span className="search-result-content"><strong><Highlight text={title(state,note.id)} query={query}/></strong><small><Highlight text={bodySnippet(note)||'Empty note'} query={query}/></small><span className="search-result-meta">{note.groupId&&<span>{state.groups[note.groupId].name}</span>}{note.pinned&&<span><Pin size={12}/>Pinned</span>}{note.status==='archived'&&<span><Archive size={12}/>Archived</span>}</span></span>
+        </button>}/>
+      {!rows.length&&<p className="search-no-results">No matching notes.</p>}
       <footer className="search-dialog-footer"><span><kbd>↑ ↓</kbd> select <kbd>Enter</kbd> open <kbd>Esc</kbd> close</span><span>Trash is searched separately.</span></footer>
     </section>
   </div>;

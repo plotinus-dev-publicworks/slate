@@ -1,0 +1,46 @@
+{
+  "runName": "after-final",
+  "platform": "linux",
+  "appRoot": "/workspace/margin",
+  "fixture": {
+    "notes": 1224,
+    "largeNotes": 24,
+    "largeChars": 262144,
+    "versions": 16,
+    "typedEdits": 20
+  },
+  "idle": {
+    "processes": 4,
+    "readable": 4,
+    "pssKiB": 276079,
+    "privateKiB": 184344,
+    "errors": [],
+    "mainHeapBytes": 11836936,
+    "rendererHeapBytes": 17443080,
+    "sidebarRows": 20,
+    "domNodes": 535
+  },
+  "typed": {
+    "processes": 4,
+    "readable": 4,
+    "pssKiB": 296371,
+    "privateKiB": 203464,
+    "errors": [],
+    "mainHeapBytes": 15978180,
+    "rendererHeapBytes": 19214416,
+    "sidebarRows": 20,
+    "domNodes": 533
+  },
+  "search": {
+    "processes": 4,
+    "readable": 4,
+    "pssKiB": 316013,
+    "privateKiB": 219128,
+    "errors": [],
+    "mainHeapBytes": 16001472,
+    "rendererHeapBytes": 19343940,
+    "sidebarRows": 20,
+    "domNodes": 728,
+    "mountedResults": 13
+  }
+}

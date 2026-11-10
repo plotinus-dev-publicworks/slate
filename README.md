@@ -122,7 +122,7 @@ Slate uses Electron, React, Vite, CodeMirror, and Node's built-in SQLite module.
 | `tests/` | Model/storage checks and actual Electron integration tests |
 | `design/` and `scripts/` | Logo artwork, motion definitions, previews, and asset tools |
 
-The [semantic contract](docs/semantics.md), [1.4 changes](docs/changes-1.4.md), and [update contract](docs/updates.md) define state, transitions, invariants, effects, authority, and assumptions before implementation changes. Text has one authoritative revision history; the editor does not own a separate undo stack.
+The [semantic contract](docs/semantics.md), [1.5 optimization contract](docs/changes-1.5.md), and [update contract](docs/updates.md) define state, transitions, invariants, effects, authority, and assumptions before implementation changes. Text has one authoritative revision history; the editor does not own a separate undo stack.
 
 ```sh
 npm test              # Model, invariants, and SQLite durability
@@ -131,11 +131,18 @@ npm run test:desktop  # Actual Electron interactions; build first
 npm run test:interface:desktop # Font, collections, and automatic updating
 npm run test:updates:desktop   # Save/backup failure gates
 npm run test:navigation:desktop # Sidebar, search, layout, and blank-draft closing
+npm run test:performance:desktop # Long lists, compact edits, and Linux memory observations
 ```
 
 Desktop tests require a graphical display and `ffmpeg` on PATH. On headless Linux, use `xvfb-run -a npm run test:desktop` with Electron's system libraries installed. Tests create disposable `.test-data` libraries and do not touch the normal library. They cover saving/reopening, crash recovery, storage failure and retry, history, tabs, groups, import/export, and the animated logo.
 
 GitHub Actions runs the model/storage tests and renderer build on pushes and pull requests.
+
+## Memory and performance
+
+Slate 1.5 reduces text copying during edits, caps reconstructed-text caches, reuses untouched state, and mounts only a viewport of long note/search lists. Full history, save acknowledgment, backups, and retry guarantees remain intact. Full history is still loaded into memory; on-demand loading is a separate storage change.
+
+A Linux stress test with 1,224 notes measured roughly 26% lower proportional process memory while search was open. This is a large-library observation, not a guarantee for Windows or a nearly empty library. See the [measurement method, raw data, and reproduction commands](docs/performance.md).
 
 ## Build desktop packages
 
@@ -149,7 +156,7 @@ npm run package:mac   # macOS ZIP
 
 Output goes to `release/`. Signing and notarization are not configured. The Windows installer and Linux AppImage support in-app updates; the tar archive supports manual replacement.
 
-The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.4.0`.
+The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.5.0`.
 
 For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs or suggest improvements through [Issues](https://github.com/BC-works/slate/issues).
 
@@ -157,4 +164,4 @@ For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CO
 
 [MIT](LICENSE) © 2026 BC-works.
 
-The release operator then runs `npm run publish:downloads -- v1.4.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.
+The release operator then runs `npm run publish:downloads -- v1.5.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.

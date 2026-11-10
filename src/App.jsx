@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {Plus,Search,PanelLeft,Settings,ChevronDown,ChevronRight,ChevronLeft,Folder,FolderPlus,FileText,X,Pin,Archive,Trash2,MoreHorizontal,Check,Loader2,ShieldCheck,ArrowUpRight,ArrowLeft,Minus,Square,Maximize2,History,Link2,Eye,PenLine,Copy,Type,Sun,Moon,Leaf,Monitor,ArrowDown,ArrowUp,RotateCcw,CheckCheck,ExternalLink,HardDrive,CalendarDays,BookOpen,Download,CornerDownLeft,AlertCircle,Focus} from 'lucide-react';
 import {marked} from 'marked';
 import DOMPurify from 'dompurify';
@@ -6,10 +6,11 @@ import {useLibrary} from './state.js';
 import {Editor} from './Editor.jsx';
 import {Collection} from './Collection.jsx';
 import {SearchDialog} from './SearchDialog.jsx';
+import {VirtualList} from './VirtualList.jsx';
 import {useUpdates,UpdatesPanel,SidebarUpdate,updateLabel} from './Updates.jsx';
 import {shortcutAction} from '../core/shortcuts.mjs';
 import slateLogo from './assets/slate-red-thread.svg';
-import {title,revision,resolveRevision,groups,searchNotes,sidebarSections,backlinks} from '../core/model.mjs';
+import {title,noteSummary,revision,resolveRevision,groups,searchNotes,sidebarSections,backlinks} from '../core/model.mjs';
 
 const shortcut=window.margin?.platform==='darwin'?'⌘':'Ctrl';
 const iconSize=16;
@@ -97,22 +98,25 @@ export default function App(){
     };window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
   },[]);
   useEffect(()=>{if(!menu)return;const close=()=>setMenu(null);const onKey=e=>{if(e.key==='Escape')close();};window.addEventListener('click',close);window.addEventListener('keydown',onKey);return()=>{window.removeEventListener('click',close);window.removeEventListener('keydown',onKey);};},[menu]);
+  const activeId=s?.workspace.active,activeHead=s?.notes[activeId]?.head;
+  const libraryView=useMemo(()=>{if(!s)return null;const counts={archive:0,trash:0},groupCounts={};for(const note of Object.values(s.notes)){if(note.status==='archived')counts.archive++;if(note.status==='trashed')counts.trash++;if(note.status==='active'&&note.groupId)groupCounts[note.groupId]=(groupCounts[note.groupId]||0)+1;}return {...sidebarSections(s),allGroups:groups(s),counts,groupCounts};},[s?.notes,s?.groups,s?.workspace.scope]);
+  const documentView=useMemo(()=>{if(!s||!activeId)return {r:null,words:0};const r=revision(s,activeId);let words=0;const word=/\S+/gu;while(word.exec(r.text))words++;return {r,words};},[activeId,activeHead]);
+  const refs=useMemo(()=>s&&activeId?backlinks(s,activeId):[],[s?.notes,activeId]);
   if(!s)return <div className="loading-screen"><Logo/><h1>Slate</h1>{error?<><p role="alert">{error}</p><p>Launch the desktop app with <code>npm start</code>.</p></>:<p>Opening your workspace…</p>}</div>;
   const collection=s.workspace.collection;
-  const active=s.workspace.active,n=s.notes[active],r=revision(s,active),v=s.workspace.views[active],group=n?.groupId?s.groups[n.groupId]:null;
+  const active=s.workspace.active,n=s.notes[active],r=documentView.r,v=s.workspace.views[active],group=n?.groupId?s.groups[n.groupId]:null;
   const currentScope=s.workspace.scope,groupScope=currentScope.startsWith('group:')?s.groups[currentScope.slice(6)]:null;
-  const {pinned,recent}=sidebarSections(s),allGroups=groups(s),sidebarVisible=s.prefs.sidebar&&!s.prefs.focus;
-  const counts={archive:Object.values(s.notes).filter(n=>n.status==='archived').length,trash:Object.values(s.notes).filter(n=>n.status==='trashed').length};
+  const {pinned,recent,allGroups,counts,groupCounts}=libraryView,sidebarVisible=s.prefs.sidebar&&!s.prefs.focus;
   const theme=s.prefs.theme==='system'?(systemDark?'dark':'paper'):s.prefs.theme;
-  const words=r?.text.trim()?r.text.trim().split(/\s+/u).length:0;
-  const pos=v?.head||0,lines=r?.text.slice(0,pos).split('\n')||[''],line=lines.length,column=lines.at(-1).length+1;
-  const refs=active?backlinks(s,active):[];
+  const words=documentView.words;
+  const pos=v?.head||0;let line=1,lastBreak=-1;if(r)for(let at=r.text.indexOf('\n');at>=0&&at<pos;at=r.text.indexOf('\n',at+1)){line++;lastBreak=at;}const column=pos-lastBreak;
+
   const popup=(e,kind,id)=>{e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();setMenu({kind,id,x:Math.min(e.clientX||rect.left,innerWidth-235),y:Math.min(['File','Edit','View','Note','Help'].includes(kind)?rect.bottom+7:e.clientY||rect.bottom+4,innerHeight-360)});};
   const contextItems=menu?.kind==='note'?[['Rename…',()=>action('rename',menu.id),PenLine],['Move to group…',()=>action('move',menu.id),Folder],['Pin / unpin',()=>action('pin',menu.id),Pin],['Version history',()=>action('history',menu.id),History],['Archive / restore',()=>action('archive',menu.id),Archive],['Move to Trash',()=>action('trash',menu.id),Trash2]]:menu?.kind==='group'?[
     ['New note in group',()=>command('NEW',{groupId:menu.id}),Plus],['Rename group…',()=>setModal({type:'groupRename',id:menu.id}),PenLine],['Delete group…',()=>setModal({type:'groupDelete',id:menu.id}),Trash2]
   ]:menuDefinitions(menu?.kind,action);
   const noteRow=note=>{
-    const text=revision(s,note.id).text,summary=text.split('\n').find(x=>x.trim()&&!x.trim().startsWith('#'))?.replace(/^[-•]\s*/,'')||'';
+    const summary=noteSummary(s,note.id);
     return <div key={note.id} className={`note-row ${active===note.id&&!collection?'selected':''}`} onContextMenu={e=>note.status!=='trashed'&&popup(e,'note',note.id)} draggable={note.status!=='trashed'} onDragStart={e=>e.dataTransfer.setData('application/margin-note',note.id)}>
       <button className="note-row-main" onClick={()=>open(note.id)} title={title(s,note.id)}><span className="note-row-title">{note.pinned?<Pin size={13}/>:<FileText size={14}/>}<span>{title(s,note.id)}</span></span><span className="note-row-summary">{summary}</span></button>
       {note.status!=='trashed'&&<IconButton label={`Options for ${title(s,note.id)}`} className="row-options" onClick={e=>popup(e,'note',note.id)}><MoreHorizontal size={16}/></IconButton>}
@@ -124,11 +128,11 @@ export default function App(){
       {s.prefs.sidebar&&!s.prefs.focus&&<aside id="note-sidebar" className="sidebar" style={{width:s.workspace.sidebarWidth}} aria-label="Note library">
         <div className="sidebar-top"><button aria-label="New note" className="new-note" onClick={()=>action('new')}><Plus size={17}/><span>New note</span><kbd>{shortcut} N</kbd></button><button className="library-search" aria-label="Search notes" onClick={()=>action('search')}><Search size={17}/><span>Search notes</span><kbd>{shortcut} ⇧ F</kbd></button></div>
         <div className="sidebar-scroll"><div className="section-heading"><button className="section-toggle" onClick={()=>command('SIDEBAR',{groupsOpen:!s.workspace.groupsOpen})}>{s.workspace.groupsOpen?<ChevronDown size={12}/>:<ChevronRight size={12}/>}<span>Groups</span></button><IconButton label="New group" onClick={()=>action('groupNew')}><Plus size={14}/></IconButton></div>
-          {s.workspace.groupsOpen&&<div className="groups-list">{allGroups.map(g=><div className={`group-row ${currentScope===`group:${g.id}`?'active':''}`} key={g.id} onDragOver={e=>{e.preventDefault();e.currentTarget.classList.add('drop-target');}} onDragLeave={e=>e.currentTarget.classList.remove('drop-target')} onDrop={e=>{e.preventDefault();e.currentTarget.classList.remove('drop-target');const id=e.dataTransfer.getData('application/margin-note');if(id)command('MOVE',{id,groupId:g.id});}} onContextMenu={e=>popup(e,'group',g.id)}><button onClick={()=>scope(`group:${g.id}`)}><Folder size={15}/><span>{g.name}</span><span className="count">{Object.values(s.notes).filter(n=>n.groupId===g.id&&n.status==='active').length}</span></button><IconButton label={`Options for group ${g.name}`} className="group-options" onClick={e=>popup(e,'group',g.id)}><MoreHorizontal size={14}/></IconButton></div>)}{!allGroups.length&&<button className="empty-groups" onClick={()=>action('groupNew')}><FolderPlus size={15}/>Add group</button>}</div>}
+          {s.workspace.groupsOpen&&<div className="groups-list">{allGroups.map(g=><div className={`group-row ${currentScope===`group:${g.id}`?'active':''}`} key={g.id} onDragOver={e=>{e.preventDefault();e.currentTarget.classList.add('drop-target');}} onDragLeave={e=>e.currentTarget.classList.remove('drop-target')} onDrop={e=>{e.preventDefault();e.currentTarget.classList.remove('drop-target');const id=e.dataTransfer.getData('application/margin-note');if(id)command('MOVE',{id,groupId:g.id});}} onContextMenu={e=>popup(e,'group',g.id)}><button onClick={()=>scope(`group:${g.id}`)}><Folder size={15}/><span>{g.name}</span><span className="count">{groupCounts[g.id]||0}</span></button><IconButton label={`Options for group ${g.name}`} className="group-options" onClick={e=>popup(e,'group',g.id)}><MoreHorizontal size={14}/></IconButton></div>)}{!allGroups.length&&<button className="empty-groups" onClick={()=>action('groupNew')}><FolderPlus size={15}/>Add group</button>}</div>}
           {groupScope&&<div className="sidebar-scope"><button onClick={()=>scope('recent')} aria-label="Show all recent notes"><ArrowLeft size={16}/><span>{groupScope.name}</span><X size={14}/></button></div>}
-          {pinned.length>0&&<section className="pinned-section" aria-label="Pinned notes"><div className="section-heading"><span className="section-label"><Pin size={15}/>Pinned notes</span><span className="section-count">{pinned.length}</span></div><div className="note-list">{pinned.map(noteRow)}</div></section>}
+          {pinned.length>0&&<section className="pinned-section" aria-label="Pinned notes"><div className="section-heading"><span className="section-label"><Pin size={15}/>Pinned notes</span><span className="section-count">{pinned.length}</span></div><VirtualList className="note-list" items={pinned} renderItem={noteRow} external/></section>}
           <section className="notes-section" aria-label="Recent notes"><div className="section-heading"><button className="section-toggle" onClick={()=>scope('recent')}><ChevronDown size={15}/><span>Recent notes</span></button><span className="section-count">{recent.length}</span></div>
-          <div className="note-list">{recent.map(noteRow)}{!recent.length&&<div className="empty-list"><p>{groupScope?'No unpinned notes in this group.':'No recent notes.'}</p>{groupScope&&<button className="text-button" onClick={()=>command('NEW',{groupId:groupScope.id})}>New note in group <Plus size={15}/></button>}</div>}</div></section>
+          <VirtualList className="note-list" items={recent} renderItem={noteRow} external/>{!recent.length&&<div className="empty-list"><p>{groupScope?'No unpinned notes in this group.':'No recent notes.'}</p>{groupScope&&<button className="text-button" onClick={()=>command('NEW',{groupId:groupScope.id})}>New note in group <Plus size={15}/></button>}</div>}</section>
         </div>
         <div className="sidebar-bottom"><button className={collection?.kind==='archive'?'active':''} onClick={()=>command('COLLECTION',{kind:'archive'})}><Archive size={14}/><span>Archive</span>{counts.archive>0&&<span className="count">{counts.archive}</span>}</button><button className={collection?.kind==='trash'?'active':''} onClick={()=>command('COLLECTION',{kind:'trash'})}><Trash2 size={14}/><span>Trash</span>{counts.trash>0&&<span className="count">{counts.trash}</span>}</button><SidebarUpdate updates={updates} open={()=>action('updates')}/><div className="sidebar-footer"><span><HardDrive size={12}/>On this device</span><IconButton label="Appearance and settings" onClick={()=>action('settings')}><Settings size={16}/></IconButton></div></div>
         <div className="sidebar-resizer" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))command('SIDEBAR',{sidebarWidth:e.clientX});}}/>

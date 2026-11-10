@@ -1,0 +1,46 @@
+{
+  "runName": "before2",
+  "platform": "linux",
+  "appRoot": "/workspace/slate-benchmark-before",
+  "fixture": {
+    "notes": 1224,
+    "largeNotes": 24,
+    "largeChars": 262144,
+    "versions": 16,
+    "typedEdits": 20
+  },
+  "idle": {
+    "processes": 4,
+    "readable": 4,
+    "pssKiB": 313430,
+    "privateKiB": 225120,
+    "errors": [],
+    "mainHeapBytes": 11824376,
+    "rendererHeapBytes": 19088616,
+    "sidebarRows": 1224,
+    "domNodes": 19780
+  },
+  "typed": {
+    "processes": 4,
+    "readable": 4,
+    "pssKiB": 349605,
+    "privateKiB": 257636,
+    "errors": [],
+    "mainHeapBytes": 17581808,
+    "rendererHeapBytes": 26319400,
+    "sidebarRows": 1224,
+    "domNodes": 19778
+  },
+  "search": {
+    "processes": 4,
+    "readable": 4,
+    "pssKiB": 425752,
+    "privateKiB": 328816,
+    "errors": [],
+    "mainHeapBytes": 17606804,
+    "rendererHeapBytes": 36279840,
+    "sidebarRows": 1224,
+    "domNodes": 34499,
+    "mountedResults": 1224
+  }
+}

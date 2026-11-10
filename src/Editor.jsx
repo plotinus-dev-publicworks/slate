@@ -34,7 +34,8 @@ export const Editor=forwardRef(function Editor({state,id,issue,live},ref){
         if(remote.current)return;
         const p=props.current;
         if(update.docChanged){const before=update.startState.selection.main,after=update.state.selection.main;
-          p.issue('EDIT',{id,base:p.live.current.notes[id].head,text:update.state.doc.toString(),before:{anchor:before.anchor,head:before.head},after:{anchor:after.anchor,head:after.head}});
+          const changes=[];update.changes.iterChanges((from,to,_fromB,_toB,insert)=>changes.push({from,to,insert:insert.toString()}));
+          p.issue('EDIT',{id,base:p.live.current.notes[id].head,changes,before:{anchor:before.anchor,head:before.head},after:{anchor:after.anchor,head:after.head}});
         }else if(update.selectionSet)saveView(update.view);
       }),EditorView.domEventHandlers({scroll:(_e,v)=>{saveView(v);}})
     ]})});view.current=v;

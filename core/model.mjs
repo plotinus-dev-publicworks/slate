@@ -1,4 +1,5 @@
 // Semantic state and transitions. No clocks, I/O, random IDs, or editor-owned history.
+import {TextCache} from './text-cache.mjs';
 export const SCHEMA = 3;
 export const emptyState = () => ({
   schemaVersion: SCHEMA, seq: 0, notes: {}, revisions: {}, groups: {},
@@ -19,20 +20,21 @@ export function migrateState(previous){
 }
 // Bounded, disposable materialization cache. Immutable revisions store lossless text
 // deltas so typing does not retain a full copy of a growing note per keystroke.
-const textCache=new Map();
+const textCache=new TextCache();
+export const textCacheStats=()=>textCache.stats();
 export function freezeRevision(r){if(r.patch)Object.freeze(r.patch);Object.freeze(r.before);Object.freeze(r.after);return Object.freeze(r);}
 export function resolveRevision(s,id){
   const r=s.revisions[id];if(!r)return undefined;
   const path=[];let item=r,text;
   while(item){
-    const hit=textCache.get(item.id);
-    if(hit?.source===item){text=hit.text;break;}
+    const hit=textCache.get(item.id,item);
+    if(hit!==undefined){text=hit;break;}
     if(typeof item.text==='string'){text=item.text;break;}
     path.push(item);item=s.revisions[item.parent];
   }
   if(text===undefined)throw new Error('Missing revision text.');
   for(let i=path.length-1;i>=0;i--){const p=path[i].patch;if(!p||p.from<0||p.to<p.from||p.to>text.length)throw new Error('Invalid revision delta.');text=text.slice(0,p.from)+p.insert+text.slice(p.to);}
-  textCache.delete(id);textCache.set(id,{source:r,text});while(textCache.size>32)textCache.delete(textCache.keys().next().value);
+  textCache.set(id,r,text);
   return {...r,text};
 }
 export const revision = (s, id) => resolveRevision(s,s.notes[id]?.head);
@@ -47,12 +49,34 @@ export function textDelta(before,after){
   while(endBefore>from&&endAfter>from&&before[endBefore-1]===after[endAfter-1]){endBefore--;endAfter--;}
   return {from,to:endBefore,insert:after.slice(from,endAfter)};
 }
-export const title = (s, id) => {
-  const n = s.notes[id], r = revision(s,id);
-  return r?.title || r?.text.split('\n').find(x => x.trim())?.replace(/^#{1,6}\s+/, '').trim() || (n?.dailyKey ? `Daily note · ${n.dailyKey}` : 'Untitled');
+export function applyTextChanges(before,changes){
+  must(Array.isArray(changes),'Invalid text replacements.');
+  let cursor=0;const parts=[];
+  for(const change of changes){must(change&&Number.isInteger(change.from)&&Number.isInteger(change.to)&&change.from>=cursor&&change.to>=change.from&&change.to<=before.length&&typeof change.insert==='string','Invalid text replacement range.');parts.push(before.slice(cursor,change.from),change.insert.replace(/\r\n?/g,'\n'));cursor=change.to;}
+  parts.push(before.slice(cursor));
+  if(!changes.length)return {text:before,patch:{from:0,to:0,insert:''}};
+  const from=changes[0].from,to=changes.at(-1).to,insert=parts.slice(1,-1).join('');
+  const local=textDelta(before.slice(from,to),insert);
+  return {text:parts.join(''),patch:{from:from+local.from,to:from+local.to,insert:local.insert}};
+}
+const metadataCache=new WeakMap(),orderCache=new WeakMap(),groupCache=new WeakMap(),sectionCache=new WeakMap();
+const detached=text=>JSON.parse(JSON.stringify(text));
+const metadata=n=>{let value=metadataCache.get(n);if(!value){value={};metadataCache.set(n,value);}return value;};
+export const title = (s,id) => {
+  const n=s.notes[id];if(!n)return 'Untitled';const cached=metadata(n);if(cached.title!==undefined)return cached.title;
+  const r=revision(s,id);let first='';if(!r.title){let start=0;while(start<=r.text.length){const end=r.text.indexOf('\n',start),line=r.text.slice(start,end<0?undefined:end);if(line.trim()){first=line.replace(/^#{1,6}\s+/,'').trim();break;}if(end<0)break;start=end+1;}}
+  const result=r.title||first||(n.dailyKey?`Daily note · ${n.dailyKey}`:'Untitled');if(result.length<=1024)cached.title=detached(result);return result;
 };
-export const sortedNotes = (s, filter = () => true) => Object.values(s.notes).filter(filter).sort((a,b) => b.lastEditSeq-a.lastEditSeq || a.id.localeCompare(b.id));
-export const groups = s => Object.values(s.groups).sort((a,b) => a.name.localeCompare(b.name,undefined,{sensitivity:'base'}) || a.id.localeCompare(b.id));
+export function noteSummary(s,id){
+  const n=s.notes[id];if(!n)return '';const cached=metadata(n);if(cached.summary!==undefined)return cached.summary;
+  const text=revision(s,id).text;let result='',start=0;
+  while(start<=text.length){const end=text.indexOf('\n',start),line=text.slice(start,end<0?undefined:end);if(line.trim()&&!line.trim().startsWith('#')){result=line.replace(/^[-•]\s*/,'');break;}if(end<0)break;start=end+1;}
+  return cached.summary=detached(result.length>240?result.slice(0,240)+'…':result);
+}
+export const sortedNotes=(s,filter=()=>true)=>{
+  let ordered=orderCache.get(s.notes);if(!ordered){ordered=Object.values(s.notes).sort((a,b)=>b.lastEditSeq-a.lastEditSeq||a.id.localeCompare(b.id));orderCache.set(s.notes,ordered);}return ordered.filter(filter);
+};
+export const groups=s=>{let result=groupCache.get(s.groups);if(!result){result=Object.freeze(Object.values(s.groups).sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'})||a.id.localeCompare(b.id)));groupCache.set(s.groups,result);}return result;};
 export const normalizeName = x => x.normalize('NFC').trim().toLowerCase();
 const must = (condition, message) => { if (!condition) throw new Error(message); };
 const clamp = (x,min,max) => Math.min(max,Math.max(min,Number.isFinite(x)?x:min));
@@ -65,39 +89,44 @@ const selection = (text, v={}) => ({anchor:position(text,v.anchor),head:position
 const defaultView = () => ({anchor:0,head:0,scroll:0,scrollOffset:0,mode:'edit'});
 export function transition(previous, c) {
   must(c && typeof c.id==='string' && c.id.length<200 && typeof c.type==='string', 'Invalid command');
-  const s={...previous, notes:{...previous.notes},revisions:{...previous.revisions},groups:{...previous.groups},
-    workspace:{...previous.workspace,tabs:[...previous.workspace.tabs],views:{...previous.workspace.views}},
+  const s={...previous,
+    workspace:{...previous.workspace},
     prefs:{...previous.prefs},find:{...previous.find},window:{...previous.window}};
   const p=c.payload||{}, w=s.workspace, seq=previous.seq+1;
   let changed=true;
   const get = id => {must(s.notes[id], 'This note no longer exists.'); return s.notes[id];};
-  const changeNote = (id,fields) => {s.notes[id]={...get(id),...fields};};
+  const ownNotes=()=>{if(s.notes===previous.notes)s.notes={...s.notes};};
+  const ownRevisions=()=>{if(s.revisions===previous.revisions)s.revisions={...s.revisions};};
+  const ownGroups=()=>{if(s.groups===previous.groups)s.groups={...s.groups};};
+  const ownViews=()=>{if(w.views===previous.workspace.views)w.views={...w.views};};
+  const changeNote = (id,fields) => {const old=get(id);if(Object.entries(fields).every(([key,value])=>old[key]===value))return;ownNotes();s.notes[id]={...old,...fields};};
   const setView = (id, fields) => {
     const text=revision(s,id).text, v={...defaultView(),...w.views[id],...fields};
-    w.views[id]={...v,...selection(text,v),scroll:position(text,v.scroll),scrollOffset:clamp(v.scrollOffset,-1000,1000)};
+    const next={...v,...selection(text,v),scroll:position(text,v.scroll),scrollOffset:clamp(v.scrollOffset,-1000,1000)};
+    if(JSON.stringify(next)!==JSON.stringify(w.views[id])){ownViews();w.views[id]=next;}
   };
-  const open = id => {must(get(id).status!=='trashed','Restore this note from Trash first.'); if(!w.tabs.includes(id))w.tabs.push(id); w.active=id; w.collection=null;setView(id,{});};
+  const open = id => {must(get(id).status!=='trashed','Restore this note from Trash first.'); if(!w.tabs.includes(id))w.tabs=[...w.tabs,id]; w.active=id; w.collection=null;setView(id,{});};
   const close = ids => {
     const old=[...w.tabs], i=old.indexOf(w.active);
     w.tabs=old.filter(id=>!ids.includes(id));
     if(!w.tabs.includes(w.active))w.active=old.slice(i+1).find(id=>w.tabs.includes(id)) || old.slice(0,i).reverse().find(id=>w.tabs.includes(id)) || null;
   };
-  const remove = id => {delete s.notes[id];delete w.views[id];for(const [rid,r]of Object.entries(s.revisions))if(r.noteId===id)delete s.revisions[rid];};
+  const remove = id => {ownNotes();ownViews();ownRevisions();delete s.notes[id];delete w.views[id];for(const [rid,r]of Object.entries(s.revisions))if(r.noteId===id)delete s.revisions[rid];};
   const groupValid = id => must(id===null || Boolean(s.groups[id]),'This group no longer exists.');
   const makeNote = (id,text='',customTitle=null,groupId=null,dailyKey=null) => {
     groupValid(groupId); must(!s.notes[id],'Note already exists.');
     must(!dailyKey||!Object.values(s.notes).some(n=>n.dailyKey===dailyKey),'A daily note already exists for this date.');
-    const rid=`${c.id}:r`, clean=String(text).replace(/\r\n?/g,'\n');
+    const rid=`${c.id}:r`, clean=String(text).replace(/\r\n?/g,'\n');ownNotes();ownRevisions();
     s.revisions[rid]=freezeRevision({id:rid,noteId:id,parent:null,text:clean,title:customTitle,at:c.at,seq,before:{anchor:0,head:0},after:{anchor:0,head:0}});
     s.notes[id]={id,groupId,status:'active',pinned:false,head:rid,redo:[],lastEditSeq:seq,lastEditAt:c.at,dailyKey};
     open(id);
   };
-  const edit = (id,text,customTitle,before,after,force=false) => {
+  const edit = (id,text,customTitle,before,after,force=false,patch=null) => {
     const n=get(id), r=revision(s,id); must(n.status!=='trashed','Trashed notes are read-only.');
     const clean=String(text).replace(/\r\n?/g,'\n');
     if(!force&&r.text===clean && r.title===customTitle){if(after)setView(id,after);return;}
-    const rid=`${c.id}:r`;
-    s.revisions[rid]=freezeRevision({id:rid,noteId:id,parent:n.head,patch:textDelta(r.text,clean),title:customTitle,at:c.at,seq,before:selection(r.text,before||w.views[id]),after:selection(clean,after||w.views[id])});
+    const rid=`${c.id}:r`;ownRevisions();
+    s.revisions[rid]=freezeRevision({id:rid,noteId:id,parent:n.head,patch:patch||textDelta(r.text,clean),title:customTitle,at:c.at,seq,before:selection(r.text,before||w.views[id]),after:selection(clean,after||w.views[id])});
     changeNote(id,{head:rid,redo:[],lastEditSeq:seq,lastEditAt:c.at});
     setView(id,selection(clean,after||w.views[id]));
   };
@@ -111,7 +140,7 @@ export function transition(previous, c) {
     case 'OPEN':open(p.id);break;
     case 'CLOSE':{const ids=w.tabs.filter(id=>(p.ids||[p.id]).includes(id));close(ids);for(const id of ids)if(isEmptyDraft(s,id))remove(id);break;}
     case 'REORDER': {must(w.tabs.includes(p.id),'Tab not open.');w.tabs=w.tabs.filter(id=>id!==p.id);w.tabs.splice(clamp(p.index,0,w.tabs.length),0,p.id);break;}
-    case 'EDIT': {const r=revision(s,p.id);get(p.id);must(r.id===p.base,'The note changed before this edit could be applied.');edit(p.id,p.text,r.title,p.before,p.after);break;}
+    case 'EDIT': {const r=revision(s,p.id);get(p.id);must(r.id===p.base,'The note changed before this edit could be applied.');must(!(p.changes!==undefined&&p.text!==undefined),'Ambiguous edit payload.');const result=p.changes===undefined?null:applyTextChanges(r.text,p.changes);edit(p.id,result?result.text:p.text,r.title,p.before,p.after,false,result?.patch);break;}
     case 'RENAME': {const r=revision(s,p.id);get(p.id);edit(p.id,r.text,String(p.title).trim()||null);break;}
     case 'UNDO': {const n=get(p.id), r=revision(s,p.id);must(n.status!=='trashed','Restore this note first.');if(!r.parent){changed=false;break;}changeNote(p.id,{head:r.parent,redo:[r.id,...n.redo],lastEditSeq:seq,lastEditAt:c.at});setView(p.id,r.before);break;}
     case 'REDO': {const n=get(p.id);must(n.status!=='trashed','Restore this note first.');if(!n.redo.length){changed=false;break;}const r=s.revisions[n.redo[0]];must(r.parent===n.head,'Invalid redo branch.');changeNote(p.id,{head:r.id,redo:n.redo.slice(1),lastEditSeq:seq,lastEditAt:c.at});setView(p.id,r.after);break;}
@@ -132,10 +161,10 @@ export function transition(previous, c) {
       must(name.length>0&&name.length<=100,'Use a group name between 1 and 100 characters.');
       if(c.type==='GROUP_RENAME')must(s.groups[id],'Group no longer exists.');else must(!s.groups[id],'Group already exists.');
       must(!Object.values(s.groups).some(g=>g.id!==id&&normalizeName(g.name)===normalizeName(name)),'A group with this name already exists.');
-      s.groups[id]={id,name};w.groupsOpen=true;break;
+      if(s.groups[id]?.name!==name){ownGroups();s.groups[id]={id,name};}w.groupsOpen=true;break;
     }
     case 'GROUP_DELETE': {
-      delete s.groups[p.id];for(const n of Object.values(s.notes))if(n.groupId===p.id)changeNote(n.id,{groupId:null});
+      if(s.groups[p.id]){ownGroups();delete s.groups[p.id];}for(const n of Object.values(s.notes))if(n.groupId===p.id)changeNote(n.id,{groupId:null});
       if(w.scope===`group:${p.id}`)w.scope='recent';break;
     }
     case 'SIDEBAR': {
@@ -163,7 +192,10 @@ export function transition(previous, c) {
   }
   if(!changed)return previous;
   // Setters are logical no-ops when their value is unchanged.
-  if(JSON.stringify({...s,revisions:undefined,seq:0})===JSON.stringify({...previous,revisions:undefined,seq:0}) && Object.keys(s.revisions).length===Object.keys(previous.revisions).length)return previous;
+  if(w.tabs!==previous.workspace.tabs&&w.tabs.length===previous.workspace.tabs.length&&w.tabs.every((id,index)=>id===previous.workspace.tabs[index]))w.tabs=previous.workspace.tabs;
+  const mapsChanged=s.notes!==previous.notes||s.revisions!==previous.revisions||s.groups!==previous.groups||w.views!==previous.workspace.views||w.tabs!==previous.workspace.tabs;
+  const small=state=>({...state,notes:undefined,revisions:undefined,groups:undefined,seq:0,workspace:{...state.workspace,views:undefined,tabs:undefined}});
+  if(!mapsChanged&&JSON.stringify(small(s))===JSON.stringify(small(previous)))return previous;
   s.seq=seq;return s;
 }
 export function assertInvariants(s){
@@ -201,11 +233,12 @@ export function searchNotes(s,query,scope='all'){
   });
 }
 export function sidebarSections(s){
-  const notes=searchNotes(s,'',s.workspace.scope);
-  return {pinned:notes.filter(n=>n.pinned),recent:notes.filter(n=>!n.pinned)};
+  let cache=sectionCache.get(s.notes);if(!cache){cache=new Map();sectionCache.set(s.notes,cache);}const scope=s.workspace.scope;if(cache.has(scope))return cache.get(scope);
+  const notes=searchNotes(s,'',scope),result=Object.freeze({pinned:Object.freeze(notes.filter(n=>n.pinned)),recent:Object.freeze(notes.filter(n=>!n.pinned))});cache.set(scope,result);if(cache.size>8)cache.delete(cache.keys().next().value);return result;
 }
 export function links(s,id){
-  const text=revision(s,id)?.text||'';
-  return [...new Set([...text.matchAll(/\]\(note:([^\s)]+)\)/g)].map(m=>m[1]))];
+  const n=s.notes[id];if(!n)return [];const cached=metadata(n);if(cached.links)return cached.links;const text=revision(s,id)?.text||'';
+  const result=[...new Set([...text.matchAll(/\]\(note:([^\s)]+)\)/g)].map(m=>m[1]))];
+  if(result.length<=128&&result.reduce((total,value)=>total+value.length,0)<=4096)cached.links=Object.freeze(result.map(detached));return cached.links||result;
 }
 export function backlinks(s,id){return sortedNotes(s,n=>n.status!=='trashed'&&links(s,n.id).includes(id));}
