@@ -3,10 +3,10 @@ const semver=require('semver');
 
 const DOWNLOADS='https://github.com/BC-works/slate-downloads/releases/latest';
 class UpdateController extends EventEmitter {
-  constructor({version,unsupported=null,createUpdater,prepareInstall,installFailed=()=>{}}){
+  constructor({version,unsupported=null,automatic=true,createUpdater,prepareInstall,installFailed=()=>{}}){
     super();this.createUpdater=createUpdater;this.prepareInstall=prepareInstall;this.installFailed=installFailed;
     this.client=null;this.operation=null;
-    this.state={revision:0,phase:unsupported?'unsupported':'idle',currentVersion:version,candidate:null,progress:null,error:null,unsupported,downloadsUrl:DOWNLOADS};
+    this.state={revision:0,phase:unsupported?'unsupported':'idle',currentVersion:version,automatic,candidate:null,progress:null,error:null,unsupported,downloadsUrl:DOWNLOADS};
   }
   snapshot(){return structuredClone(this.state);}
   change(patch){
@@ -52,7 +52,9 @@ class UpdateController extends EventEmitter {
         const info=result?.updateInfo;
         if(!info||!semver.valid(info.version))throw new Error('The update feed did not return a valid version.');
         this.operation=null;
-        return this.change({phase:this.newer(info.version)?'available':'current',candidate:this.newer(info.version)?this.candidate(info):null});
+        const snapshot=this.change({phase:this.newer(info.version)?'available':'current',candidate:this.newer(info.version)?this.candidate(info):null});
+        if(this.state.automatic&&snapshot.phase==='available')queueMicrotask(()=>{if(this.client===client&&this.state.phase==='available')this.download();});
+        return snapshot;
       }catch(error){this.fail(operation,error);return this.snapshot();}
     })();return operation.promise;
   }
@@ -66,7 +68,9 @@ class UpdateController extends EventEmitter {
         await client.downloadUpdate();
         if(this.operation!==operation||this.client!==client)return this.snapshot();
         if(!operation.verified)throw new Error('The updater did not confirm a verified download.');
-        this.operation=null;return this.change({phase:'ready',progress:null});
+        this.operation=null;const snapshot=this.change({phase:'ready',progress:null});
+        if(this.state.automatic)queueMicrotask(()=>{if(this.client===client&&this.state.phase==='ready'&&!this.state.error)this.requestInstall();});
+        return snapshot;
       }catch(error){this.fail(operation,error);return this.snapshot();}
     })();return operation.promise;
   }
@@ -83,7 +87,7 @@ class UpdateController extends EventEmitter {
   installPrepared(){
     if(this.state.phase!=='preparing'||!this.client)throw new Error('No verified update is prepared for installation.');
     this.change({phase:'installing',error:null});
-    try{this.client.quitAndInstall(false,true);}catch(error){this.preparationFailed(error,'install');this.installFailed(error);}
+    try{this.client.quitAndInstall(true,true);}catch(error){this.preparationFailed(error,'install');this.installFailed(error);}
     return this.snapshot();
   }
 }

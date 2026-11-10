@@ -1,11 +1,11 @@
 # Slate update semantics
 
-This contract is defined before updater implementation. It extends the existing library contract without adding fields to the note database. Stable public downloads live in `BC-works/slate-downloads`; source and development history remain in private `BC-works/slate`.
+This contract was defined before updater implementation and extended by [the 1.3 model](changes-1.3.md). It extends the existing library contract without adding fields to the note database. Stable public downloads live in `BC-works/slate-downloads`; source and development history remain in private `BC-works/slate`.
 
 ## State and derivation
 
 - The installed application version and supported package type are immutable observations of the running binary. Windows NSIS installs and Linux AppImages support installation; development, unpacked, portable, and unsigned macOS builds expose an explanation and the download link.
-- One main-process coordinator owns a runtime snapshot: monotonically increasing revision, phase (`idle`, `checking`, `current`, `available`, `downloading`, `ready`, `preparing`, `installing`, `error`, `unsupported`), candidate release information or null, transferred/total bytes during a download, and an error or null.
+- Automatic background download/install is immutable policy of the running app. One main-process coordinator owns a runtime snapshot: monotonically increasing revision, phase (`idle`, `checking`, `current`, `available`, `downloading`, `ready`, `preparing`, `installing`, `error`, `unsupported`), candidate release information or null, transferred/total bytes during a download, and an error or null.
 - Candidate information is version, plain release notes and release date. `available`, `downloading`, `ready`, `preparing`, and `installing` require a newer stable candidate. Only the library's verified download event permits `ready`.
 - The updater library owns its download cache and pending package. The UI must never persist a separate downloaded flag. On relaunch, the coordinator checks the feed again and the library validates any cached download.
 - The main process owns at most one close intent `{id, kind: quit | update}`. IDs are freshly generated. The renderer owns its existing pending note commands and temporary closing overlay.
@@ -19,16 +19,16 @@ This contract is defined before updater implementation. It extends the existing 
 | Startup | Construct coordinator, subscribe renderer, then check once after library load on a supported package. | A second startup check while busy coalesces. |
 | Check (Help, About, or startup) | From idle/current/available/error, clear stale candidate/error and begin one check. Unsupported builds retain their explanation. Ready/install preparation is not interrupted. | Repeated in-flight checks coalesce; order-dependent with download. |
 | No newer release | Checking → current, clear candidate. Only accept the active operation's response. | Duplicate result is a no-op. |
-| Newer stable release | Checking → available and capture candidate. Reject malformed, equal, older or prerelease candidates. | Duplicate result is a no-op. |
-| Download | Available → downloading. Begin one library download for that candidate. A repeated click does not start another transfer. | Idempotent while downloading; order-dependent with check. |
+| Newer stable release | Checking → available and capture candidate. Reject malformed, equal, older or prerelease candidates. Schedule one automatic download, guarded by the same client identity and phase. | Duplicate result is a no-op. |
+| Download | Available → downloading. Begin one library download for that candidate, automatically after availability or from the recovery controls. A repeated request does not start another transfer. | Idempotent while downloading; order-dependent with check. |
 | Progress | Update transferred/total for the active downloading operation; clamp nonsensical values. | Latest active observation wins; irrelevant late progress is ignored. |
-| Verified download | Downloading → ready. The updater has checked the package against feed integrity metadata. | Duplicate terminal event is ignored. |
+| Verified download | Downloading → ready. The updater has checked the package against feed integrity metadata. Schedule one guarded automatic install request. | Duplicate terminal event is ignored. |
 | Network/check/download error | Active operation → error, expose a concise message, discard the candidate and require a fresh check before another download. | Duplicate failure is ignored; Retry starts a new generation. |
-| Restart to install | Ready → preparing; request a new update close intent. No installation yet. | Repeated click coalesces; invalid phases reject. |
+| Automatic install / Restart to install | Ready → preparing; request a new update close intent. No installation yet. | Repeated click coalesces; invalid phases reject. |
 | Normal close | Create a quit intent and ask renderer to finalize composition and flush. The first accepted intent wins; another normal close joins an update close rather than replacing it. | Duplicate close coalesces; competing intent kinds are order-dependent. |
 | Renderer flush acknowledgment | Require the exact pending intent ID. After composition, window state and all accepted edits have been acknowledged by SQLite, accept one finish acknowledgment. | Duplicate/stale IDs are no-ops. |
-| Update preflight | Require preparing and the matching acknowledged update intent. Create a consistent database backup. Only then enter installing and invoke quit/install/relaunch. | Consumed once; never commute with pending edits. |
-| Flush or backup failure | Consume/cancel the matching intent, restore interaction, retain verified package as ready with a visible error. No installer invocation. | Repeated stale cancel is a no-op; retry is explicit. |
+| Update preflight | Require preparing and the matching acknowledged update intent. Create a consistent database backup. Only then enter installing and invoke silent quit/install/relaunch. | Consumed once; never commute with pending edits. |
+| Flush or backup failure | Consume/cancel the matching intent, restore interaction, retain verified package as ready with a visible error. No installer invocation or automatic retry loop. | Repeated stale cancel is a no-op; retry is explicit. |
 | Installer launch failure | If the app remains alive, restore ready with an error and normal close behavior. | One terminal outcome per attempt. |
 | Renderer reload/crash | Invalidate pending close IDs. Keep durable notes; a live prepared update returns to ready. | Old acknowledgments cannot complete a newer intent. |
 | User closes update dialog | Only dialog visibility changes. A download continues and a ready banner stays visible. | Idempotent; commutes with download progress. |
@@ -40,7 +40,7 @@ This contract is defined before updater implementation. It extends the existing 
 2. Only a supported installed package can invoke installation. There are no renderer-supplied feed URLs, executable paths or credentials.
 3. A ready package belongs to the current newer stable candidate. Progress never makes a package ready.
 4. Installation requires an acknowledged note flush and a successful backup. Neither a timeout nor an offline check may bypass those requirements.
-5. There is no implicit install on ordinary quit. Download and restart are explicit user actions.
+5. New stable releases automatically download and install after the verified-download and save/backup gates. Ordinary quit never bypasses these gates. A failed preparation pauses automatic installation until an explicit retry.
 6. Equal/older/prerelease versions are not installed by the stable channel. Windows code-signing behavior remains the updater's default; current development packages are unsigned and rely on the HTTPS feed and package integrity checks.
 7. Download/update failure does not mutate the library, clear pending text, or remove the working app.
 8. The public repository receives only public distribution artifacts, update metadata, checksums, release descriptions and its own small publishing workflow. Never upload the private source archive or Git history.
@@ -61,7 +61,7 @@ This contract is defined before updater implementation. It extends the existing 
 
 The main-process snapshot is authoritative for update UI. The updater library is authoritative for the verified package cache. SQLite acknowledgment is authoritative for saving; backups are consistent snapshots. The package's installed version and builder-generated feed configuration are authoritative. Update manifests must refer to the exact published assets. The same public repository constant/configuration is shared by package publishing, the update UI and deployment validation.
 
-Help → Check for updates, About and a small status banner expose every user-relevant update phase, progress, error and available action. Download completion remains visible after a dialog closes. In-flight operation IDs, snapshot revisions, integrity calculations and release transfer capabilities are intentionally internal. No work is computed without an observer or a declared internal purpose.
+Help → Check for updates, About, and a sidebar status above On this device expose every user-relevant update phase, progress, error and available action. Download progress appears below Update available. Completion initiates the guarded restart; a failed preparation remains visible with a recovery action after a dialog closes. A compact status button remains available when the sidebar is hidden. In-flight operation IDs, snapshot revisions, integrity calculations and release transfer capabilities are intentionally internal. No work is computed without an observer or a declared internal purpose.
 
 ## Provably equivalent changes
 

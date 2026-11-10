@@ -1,17 +1,25 @@
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,readdirSync,statSync,unlinkSync} from 'node:fs';
 import {join,dirname} from 'node:path';
-import {emptyState,transition,assertInvariants,freezeRevision,SCHEMA} from './model.mjs';
+import {randomUUID} from 'node:crypto';
+import {emptyState,transition,assertInvariants,freezeRevision,migrateState,SCHEMA} from './model.mjs';
 export class Store {
   constructor(path){
     this.path=path;mkdirSync(dirname(path),{recursive:true});
     this.db=new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS library (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS revisions (id TEXT PRIMARY KEY, note_id TEXT NOT NULL, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, seq INTEGER NOT NULL);');
-    const row=this.db.prepare('SELECT payload FROM library WHERE id=1').get();
-    if(row){
-      const parsed=JSON.parse(row.payload);if(parsed.schemaVersion!==SCHEMA)throw new Error('This library needs a different version of Margin. Your files have not been changed.');
-      this.state={...parsed,revisions:Object.fromEntries(this.db.prepare('SELECT id,payload FROM revisions').all().map(r=>[r.id,freezeRevision(JSON.parse(r.payload))]))};assertInvariants(this.state);
-    }else{this.state=emptyState();this.saveSnapshot(this.state);}
+    try{
+      const row=this.db.prepare('SELECT payload FROM library WHERE id=1').get();
+      if(row){
+        const parsed=JSON.parse(row.payload),previous={...parsed,revisions:Object.fromEntries(this.db.prepare('SELECT id,payload FROM revisions').all().map(r=>[r.id,freezeRevision(JSON.parse(r.payload))]))};
+        const next=migrateState(previous);assertInvariants(next);this.state=previous;
+        if(parsed.schemaVersion!==SCHEMA){
+          this.backup(join(dirname(this.path),'backups',`margin-${new Date().toISOString().replace(/[:.]/g,'-')}-pre-schema-${SCHEMA}-${randomUUID()}.sqlite`));
+          this.db.exec('BEGIN IMMEDIATE');try{this.saveSnapshot(next);this.db.exec('COMMIT');}catch(error){this.db.exec('ROLLBACK');throw error;}
+        }
+        this.state=next;
+      }else{this.state=emptyState();this.saveSnapshot(this.state);}
+    }catch(error){this.db.close();throw error;}
   }
   saveSnapshot(s){const {revisions,...snapshot}=s;this.db.prepare('INSERT INTO library(id,payload) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(JSON.stringify(snapshot));}
   dispatch(c){

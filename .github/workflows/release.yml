@@ -6,7 +6,7 @@ on:
       tag:
         description: Existing version tag to build and publish
         required: true
-        default: v1.2.0
+        default: v1.3.0
 
 permissions:
   contents: read
@@ -60,8 +60,15 @@ jobs:
         run: |
           xvfb-run -a npm run test:desktop
           xvfb-run -a npm run test:updates:desktop
+          xvfb-run -a npm run test:interface:desktop
       - name: Package the desktop app
-        run: npm exec -- electron-builder --${{ matrix.platform }} --x64 --publish never
+        if: runner.os == 'Windows'
+        run: npm exec -- electron-builder --win --x64 --publish never
+      - name: Package Linux downloads
+        if: runner.os == 'Linux'
+        run: |
+          npm exec -- electron-builder --linux AppImage --x64 --publish never
+          tar -czf "release/Slate-${SLATE_VERSION}-x64.tar.gz" --transform='s,^linux-unpacked,Slate,' -C release linux-unpacked
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}

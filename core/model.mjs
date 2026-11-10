@@ -1,12 +1,21 @@
 // Semantic state and transitions. No clocks, I/O, random IDs, or editor-owned history.
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 export const emptyState = () => ({
   schemaVersion: SCHEMA, seq: 0, notes: {}, revisions: {}, groups: {},
-  workspace: {tabs: [], active: null, views: {}, scope: 'recent', query: '', groupsOpen: true, sidebarWidth: 248},
-  prefs: {theme: 'dark', font: 'sans', fontSize: 16, wrap: true, lineNumbers: false, sidebar: true, focus: false},
+  workspace: {tabs: [], active: null, views: {}, scope: 'recent', query: '', collection:null, groupsOpen: true, sidebarWidth: 248},
+  prefs: {theme: 'paper', font: 'mono', fontSize: 18, wrap: true, lineNumbers: false, sidebar: true, focus: false},
   find: {query: '', replace: '', caseSensitive: false, wholeWord: false},
   window: {width: 1280, height: 840, maximized: false}
 });
+export function migrateState(previous){
+  if(previous.schemaVersion===SCHEMA)return previous;
+  if(previous.schemaVersion!==1)throw new Error('This library needs a different version of Slate. Your notes have not been changed.');
+  const legacy=previous.prefs.theme==='dark'&&previous.prefs.font==='sans'&&previous.prefs.fontSize===16;
+  const collection=['trash','archive'].includes(previous.workspace.scope)?{kind:previous.workspace.scope,query:previous.workspace.query}:null;
+  return {...previous,schemaVersion:SCHEMA,seq:previous.seq+1,
+    workspace:{...previous.workspace,scope:collection?'recent':previous.workspace.scope,query:collection?'':previous.workspace.query,collection},
+    prefs:{...previous.prefs,theme:legacy?'paper':previous.prefs.theme,font:previous.prefs.font==='sans'?'mono':previous.prefs.font,fontSize:previous.prefs.fontSize===16?18:previous.prefs.fontSize}};
+}
 // Bounded, disposable materialization cache. Immutable revisions store lossless text
 // deltas so typing does not retain a full copy of a growing note per keystroke.
 const textCache=new Map();
@@ -61,7 +70,7 @@ export function transition(previous, c) {
     const text=revision(s,id).text, v={...defaultView(),...w.views[id],...fields};
     w.views[id]={...v,...selection(text,v),scroll:position(text,v.scroll),scrollOffset:clamp(v.scrollOffset,-1000,1000)};
   };
-  const open = id => {must(get(id).status!=='trashed','Restore this note from Trash first.'); if(!w.tabs.includes(id))w.tabs.push(id); w.active=id; setView(id,{});};
+  const open = id => {must(get(id).status!=='trashed','Restore this note from Trash first.'); if(!w.tabs.includes(id))w.tabs.push(id); w.active=id; w.collection=null;setView(id,{});};
   const close = ids => {
     const old=[...w.tabs], i=old.indexOf(w.active);
     w.tabs=old.filter(id=>!ids.includes(id));
@@ -124,8 +133,13 @@ export function transition(previous, c) {
     }
     case 'SIDEBAR': {
       for(const key of ['scope','query','groupsOpen','sidebarWidth'])if(key in p)w[key]=p[key];
-      must(['recent','all','archive','trash','pinned'].includes(w.scope)||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid library scope.');
+      must(['recent','all','pinned'].includes(w.scope)||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid library scope.');
+      if('scope'in p)w.collection=null;
       w.sidebarWidth=clamp(w.sidebarWidth,200,420);must(typeof w.query==='string'&&w.query.length<=10000,'Invalid search.');break;
+    }
+    case 'COLLECTION': {
+      if('kind'in p){must(p.kind===null||['trash','archive'].includes(p.kind),'Invalid collection.');if(p.kind===null)w.collection=null;else if(w.collection?.kind!==p.kind)w.collection={kind:p.kind,query:''};}
+      if('query'in p){must(w.collection&&typeof p.query==='string'&&p.query.length<=10000,'Invalid collection search.');w.collection={...w.collection,query:p.query};}break;
     }
     case 'PREF': {
       for(const key of Object.keys(s.prefs))if(key in p)s.prefs[key]=p[key];
@@ -156,6 +170,8 @@ export function assertInvariants(s){
     else{const p=r.patch,parentLength=lengths[r.parent];must(p&&Number.isInteger(p.from)&&Number.isInteger(p.to)&&typeof p.insert==='string'&&p.from>=0&&p.to>=p.from&&p.to<=parentLength,'Invalid revision delta.');lengths[r.id]=parentLength-p.to+p.from+p.insert.length;}
   }
   const w=s.workspace;must(new Set(w.tabs).size===w.tabs.length,'Duplicate tabs.');
+  must(['recent','all','pinned'].includes(w.scope)||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid sidebar scope.');
+  must(w.collection===null||w.collection&&['trash','archive'].includes(w.collection.kind)&&typeof w.collection.query==='string'&&w.collection.query.length<=10000,'Invalid collection.');
   must(w.tabs.every(id=>s.notes[id]&&s.notes[id].status!=='trashed'),'Invalid open tab.');
   must(w.tabs.length?w.tabs.includes(w.active):w.active===null,'Invalid active tab.');
   const names=new Set(),days=new Set();

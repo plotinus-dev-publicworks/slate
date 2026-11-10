@@ -1,6 +1,6 @@
 import React,{forwardRef,useEffect,useImperativeHandle,useRef} from 'react';
 import {EditorState,Compartment,Transaction} from '@codemirror/state';
-import {EditorView,keymap,drawSelection,highlightSpecialChars,placeholder,lineNumbers} from '@codemirror/view';
+import {EditorView,keymap,drawSelection,highlightSpecialChars,lineNumbers} from '@codemirror/view';
 import {defaultKeymap,indentWithTab} from '@codemirror/commands';
 import {markdown} from '@codemirror/lang-markdown';
 import {syntaxHighlighting,defaultHighlightStyle} from '@codemirror/language';
@@ -26,7 +26,6 @@ export const Editor=forwardRef(function Editor({state,id,issue,live},ref){
     };
     const v=new EditorView({parent:host.current,state:EditorState.create({doc:r.text,selection:{anchor:saved.anchor,head:saved.head},extensions:[
       highlightSpecialChars(),drawSelection(),markdown(),syntaxHighlighting(defaultHighlightStyle),search(),
-      placeholder('Start with a thought…'),
       keymap.of([indentWithTab,...defaultKeymap]),
       compartments.current.wrap.of(current.state.prefs.wrap?EditorView.lineWrapping:[]),
       compartments.current.lines.of(current.state.prefs.lineNumbers?lineNumbers():[]),

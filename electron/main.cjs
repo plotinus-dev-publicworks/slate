@@ -33,7 +33,7 @@ async function start(){
   model=await import('../core/model.mjs');const {Store}=await import('../core/store.mjs');
   store=new Store(path.join(app.getPath('userData'),'library.sqlite'));
   if(!Object.keys(store.state.notes).length&&store.state.seq===0){
-    store.dispatch({id:randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{title:'A little room to think',text:'# A little room to think\n\nWelcome to Slate. A quiet place for unfinished thoughts,\nsmall discoveries, and the things you want to come back to.\n\nNothing to save. Just start writing.\n\n## Make yourself at home\n\n• Create a note with Ctrl / ⌘ N.\n• Organize notes into groups in the sidebar.\n• Close a tab whenever you like. Your note stays in the library.\n• Find anything with Ctrl / ⌘ Shift F.\n• Try a different theme in Appearance.\n\nEvery note, tab, and little detail of your workspace comes\nback when you do.\n\n---\n\nYour next thought starts here.\n'}});
+    store.dispatch({id:randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{}});
   }
   createUpdates();registerIPC();menu();createWindow();
   try{backupNow();}catch{}
@@ -51,7 +51,7 @@ function cancelClose(id,message){
 function createUpdates(){
   const fixture=!app.isPackaged&&process.env.MARGIN_TEST_UPDATER==='1';
   const unsupported=fixture?null:!app.isPackaged?'Install Slate using the Windows installer or Linux AppImage to enable in-app updates.':process.platform==='win32'&&!process.env.PORTABLE_EXECUTABLE_FILE&&fs.existsSync(path.join(path.dirname(process.execPath),'Uninstall Slate.exe'))?null:process.platform==='linux'&&process.env.APPIMAGE?null:'This package cannot install updates. Use the Windows installer or Linux AppImage from the downloads page.';
-  updates=new UpdateController({version:app.getVersion(),unsupported,createUpdater:()=>{
+  updates=new UpdateController({version:app.getVersion(),unsupported,automatic:!fixture||process.env.MARGIN_TEST_UPDATE_AUTO==='1',createUpdater:()=>{
     if(fixture)return require('../tests/update-fixture.cjs').createUpdater({app,dataPath:app.getPath('userData')});
     const {NsisUpdater,AppImageUpdater}=require('electron-updater');
     return process.platform==='win32'?new NsisUpdater():new AppImageUpdater();

@@ -4,7 +4,7 @@
 
 Slate is a desktop notebook for passing thoughts, unfinished ideas, and the notes you want to find again. It combines text-editor tabs with a library sidebar and quiet groups. Write something, close the app, and pick up where you left off.
 
-Your notes stay on your device. Writing works offline without an account or subscription. Optional update checks contact GitHub for app releases and never upload note contents.
+Your notes stay on your device. Writing works offline without an account or subscription. Automatic update checks contact GitHub for app releases and never upload note contents.
 
 ![Slate desktop with tabs, groups, and a note open](docs/media/slate-desktop.png)
 
@@ -26,20 +26,22 @@ These are unsigned development builds. Linux desktop behavior is tested; Windows
 
 ## Updates inside Slate
 
-Install version 1.2 or newer once using the Windows installer or Linux AppImage. Existing notes, groups, tabs, history, and preferences stay in the same library folder.
+Install version 1.3 or newer once using the Windows installer or Linux AppImage. Existing notes, groups, tabs, history, and preferences stay in the same library folder.
 
-Slate checks for published stable releases after opening. Use **Help → Check for updates** or the About button whenever you want. Choose **Download update**, then **Restart to install**. The app flushes pending text, saves the workspace, and creates a consistent backup before handing off to the installer. A save or backup error keeps Slate open and the verified update ready to retry. Normal closing does not silently install an update.
+Slate checks for published stable releases after opening. **Update available** appears above **On this device**, with download progress below it. Downloads run in the background; after verification, Slate flushes pending text, saves the workspace, creates a consistent backup, then installs silently and relaunches automatically. A save or backup error keeps Slate open and pauses installation for an explicit retry. **Help → Check for updates** and About also expose status and recovery actions. Ordinary closing never bypasses these checks.
+
+When upgrading from 1.2, use its existing **Download update → Restart to install** controls once to acquire 1.3. Automatic installation applies thereafter.
 
 Update downloads are public and need no GitHub credentials. The source repository remains private. Development, unpacked, portable, and unsigned macOS packages show a download link instead of trying to replace themselves. Update behavior and its invariants are specified in [docs/updates.md](docs/updates.md).
 
 ## What it does
 
 - **Two ways to navigate:** draggable tabs across the top and a persistent library in the sidebar.
-- **Quiet organization:** groups between New note and Recent notes, plus pins, archive, and recoverable trash.
+- **Quiet organization:** groups between New note and Recent notes, plus pins. Archive and Trash open in the workspace while the sidebar keeps its normal navigation.
 - **Automatic saving:** text, open tabs, tab order, cursor, selection, scroll position, appearance, and window geometry return after reopening.
 - **History that survives a restart:** undo, redo, and earlier versions, including abandoned edit branches.
 - **Tools for writing:** full-text library search, find/replace, Markdown preview, note links, and backlinks.
-- **Your workspace:** midnight, paper, forest, and system themes; font, font size, wrapping, line numbers, and distraction-free mode.
+- **Your workspace:** a paper theme with black 18px monospace text by default; midnight, forest, and system themes; font, font size, wrapping, line numbers, and distraction-free mode.
 - **Portable content:** import text or Markdown, export a note or the library, and open a daily scratchpad.
 - **Local backups:** consistent database snapshots at launch and every five minutes when the library changes; the latest ten automatic backups are kept.
 
@@ -116,12 +118,14 @@ Slate uses Electron, React, Vite, CodeMirror, and Node's built-in SQLite module.
 | `tests/` | Model/storage checks and actual Electron integration tests |
 | `design/` and `scripts/` | Logo artwork, motion definitions, previews, and asset tools |
 
-The [semantic contract](docs/semantics.md) defines state, transitions, invariants, effects, authority, and assumptions before implementation changes. Text has one authoritative revision history; the editor does not own a separate undo stack.
+The [semantic contract](docs/semantics.md), [1.3 changes](docs/changes-1.3.md), and [update contract](docs/updates.md) define state, transitions, invariants, effects, authority, and assumptions before implementation changes. Text has one authoritative revision history; the editor does not own a separate undo stack.
 
 ```sh
 npm test              # Model, invariants, and SQLite durability
 npm run build         # Production renderer
 npm run test:desktop  # Actual Electron interactions; build first
+npm run test:interface:desktop # Font, collections, and automatic updating
+npm run test:updates:desktop   # Save/backup failure gates
 ```
 
 Desktop tests require a graphical display and `ffmpeg` on PATH. On headless Linux, use `xvfb-run -a npm run test:desktop` with Electron's system libraries installed. Tests create disposable `.test-data` libraries and do not touch the normal library. They cover saving/reopening, crash recovery, storage failure and retry, history, tabs, groups, import/export, and the animated logo.
@@ -140,7 +144,7 @@ npm run package:mac   # macOS ZIP
 
 Output goes to `release/`. Signing and notarization are not configured. The Windows installer and Linux AppImage support in-app updates; the tar archive supports manual replacement.
 
-The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.2.0`.
+The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.3.0`.
 
 For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs or suggest improvements through [Issues](https://github.com/BC-works/slate/issues).
 
@@ -148,4 +152,4 @@ For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CO
 
 [MIT](LICENSE) © 2026 BC-works.
 
-The release operator then runs `npm run publish:downloads -- v1.2.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.
+The release operator then runs `npm run publish:downloads -- v1.3.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.

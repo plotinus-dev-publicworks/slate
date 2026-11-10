@@ -14,7 +14,7 @@ class Updater extends EventEmitter{
 }
 function setup(options={}){
   const clients=[];let preparations=0,failures=0;
-  const controller=new UpdateController({version:'1.2.0',createUpdater:()=>{const client=new Updater();clients.push(client);return client;},prepareInstall:()=>preparations++,installFailed:()=>failures++,...options});
+  const controller=new UpdateController({version:'1.2.0',automatic:false,createUpdater:()=>{const client=new Updater();clients.push(client);return client;},prepareInstall:()=>preparations++,installFailed:()=>failures++,...options});
   return {controller,clients,get preparations(){return preparations;},get failures(){return failures;}};
 }
 async function available(s){const check=s.controller.check();s.clients.at(-1).check.resolve({updateInfo:{version:'1.3.0',releaseNotes:'A useful improvement.'}});await check;return s.clients.at(-1);}
@@ -53,4 +53,14 @@ test('close intents consume exact acknowledgments once and invalidate canceled I
   const close=new CloseCoordinator(),first=close.request('update');assert.equal(close.request('quit').id,first.id);assert.equal(close.request('update').fresh,false);assert.equal(close.finish('stale'),null);
   close.cancel(first.id);const second=close.request('update');assert.notEqual(first.id,second.id);assert.equal(close.finish(first.id),null);assert.equal(close.cancel(first.id),null);assert.equal(close.pending.id,second.id);
   assert.equal(close.finish(second.id).kind,'update');assert.equal(close.finish(second.id),null);close.cancel(second.id);close.request('quit');assert.throws(()=>close.request('update'),/already closing/);
+});
+test('automatic policy downloads once, then requests one guarded restart and stops on preflight failure',async()=>{
+  const s=setup({automatic:true}),check=s.controller.check(),client=s.clients[0];
+  client.check.resolve({updateInfo:{version:'1.3.0'}});await check;await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(client.downloads,1);assert.equal(s.controller.snapshot().phase,'downloading');assert.equal(s.preparations,0);
+  client.emit('update-downloaded',{version:'1.3.0'});client.download.resolve(['verified-installer']);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(s.controller.snapshot().phase,'preparing');assert.equal(s.preparations,1);assert.equal(client.installs,0);
+  s.controller.preparationFailed(new Error('Save failed'));await new Promise(resolve=>setImmediate(resolve));assert.equal(s.controller.snapshot().phase,'ready');assert.equal(s.preparations,1);
+  await s.controller.check();assert.equal(s.preparations,1,'A paused ready package must not enter a restart loop');
+  s.controller.requestInstall();s.controller.installPrepared();assert.equal(client.installs,1);
 });
