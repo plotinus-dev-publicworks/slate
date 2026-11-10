@@ -29,9 +29,10 @@ export default function App(){
   const action=async(name,target)=>{
     if(frozen.current)return;
     if(typeof name==='object'){if(name.error)notify(name.error);return;}
-    const state=live.current;if(!state)return;const id=target||state.workspace.active,n=state.notes[id],r=revision(state,id);
+    const state=live.current;if(!state)return;const id=target||(state.workspace.collection?null:state.workspace.active),n=state.notes[id],r=revision(state,id);
     try{
       if(['undo','redo'].includes(name)&&['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){await window.margin.edit(name);return;}
+      if(state.workspace.collection&&!target&&['undo','redo','rename','pin','move','link','history','archive','trash','restore','confirmPurge','preview','export'].includes(name)){notify('Open a note to use this action.');return;}
       switch(name){
         case 'new':command('NEW');setTimeout(()=>editor.current?.focus(),0);break;
         case 'daily': {const old=Object.values(state.notes).find(x=>x.dailyKey===dayKey());if(old?.status==='trashed')setModal({type:'trashPreview',id:old.id});else command('DAILY',{date:dayKey()});break;}
@@ -49,7 +50,7 @@ export default function App(){
         case 'confirmPurge':if(n)setModal({type:'purge',id});break;
         case 'cut':case 'copy':case 'paste':case 'selectAll':editor.current?.focus();await window.margin.edit(name);break;
         case 'preview':if(n)command('VIEW',{id,view:{mode:state.workspace.views[id]?.mode==='preview'?'edit':'preview'}});break;
-        case 'find':setFindOpen(true);setTimeout(()=>document.querySelector('[aria-label="Find in note"]')?.focus(),0);break;
+        case 'find':if(state.workspace.collection)document.querySelector('.collection-search input')?.focus();else{setFindOpen(true);setTimeout(()=>document.querySelector('[aria-label="Find in note"]')?.focus(),0);}break;
         case 'search':command('PREF',{sidebar:true,focus:false});scope('all');setTimeout(()=>searchRef.current?.focus(),0);break;
         case 'sidebar':command('PREF',{sidebar:!state.prefs.sidebar});break;
         case 'focus':command('PREF',{focus:!state.prefs.focus});break;
