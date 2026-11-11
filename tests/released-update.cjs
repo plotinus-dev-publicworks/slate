@@ -19,7 +19,7 @@ let applicationProcess,browser,page;
 const deadline=setTimeout(()=>{console.error('Real update verification exceeded its deadline.');process.exit(1);},180000);
 (async()=>{
   try{
-    // Seed before launch: even a cached download may finish immediately.
+    // Seed before launch; explicit download/install must preserve this workspace.
     const {Store}=await import('../core/store.mjs'),{revision}=await import('../core/model.mjs');
     const seed=new Store(path.join(library,'library.sqlite'));
     const text='An idea across versions\n\nThe last thought before updating. ✓';
@@ -45,16 +45,16 @@ const deadline=setTimeout(()=>{console.error('Real update verification exceeded 
     console.log('Launched installed version:',(await page.evaluate(()=>window.margin.updates('get'))).currentVersion);
     let lastPhase;await page.exposeFunction('reportUpdate',snapshot=>{if(snapshot.phase!==lastPhase){console.log('Update phase:',snapshot.phase,snapshot.error?.message||'');lastPhase=snapshot.phase;}});
     await page.evaluate(()=>window.margin.onUpdate(window.reportUpdate));
-    assert.equal((await page.evaluate(()=>window.margin.updates('get'))).automatic,true);
-    // No update buttons: the startup check must download, verify and install.
-    await closed;console.log('Automatic installer handoff closed the old window.');await cleanup();browser=null;applicationProcess=null;
+    const download=page.locator('.sidebar-update').getByRole('button',{name:'Download update',exact:true});await download.waitFor();await pause(250);assert.equal((await page.evaluate(()=>window.margin.updates('get'))).phase,'available');assert.equal(page.isClosed(),false);console.log('PASS startup check waits for the user to download');
+    await download.click();const restart=page.locator('.sidebar-update').getByRole('button',{name:'Restart to update',exact:true});await restart.waitFor({timeout:120000});await pause(250);assert.equal((await page.evaluate(()=>window.margin.updates('get'))).phase,'ready');assert.equal(page.isClosed(),false);console.log('PASS verified public download waits for the user to restart');
+    await page.screenshot({path:path.join(root,'test-results','slate-real-update-ready.png')});await restart.click();await closed;console.log('User-requested installer handoff closed the old window.');await cleanup();browser=null;applicationProcess=null;
     const destination=path.join(data,asset.name);assert.equal(fs.existsSync(destination),true);assert.equal(fs.existsSync(installed),false);
     const digest=createHash('sha256').update(fs.readFileSync(destination)).digest('hex');assert.equal(`sha256:${digest}`,asset.digest);
     const store=new Store(path.join(library,'library.sqlite'));
     assert.equal(revision(store.state,before.workspace.active).text,text);assert.deepEqual(store.state.workspace.tabs,before.workspace.tabs);assert.deepEqual(store.state.prefs,before.prefs);
     const backups=fs.readdirSync(path.join(library,'backups')).filter(name=>name.endsWith('.sqlite'));
     assert.ok(backups.some(name=>{const backup=new Store(path.join(library,'backups',name));const match=revision(backup.state,before.workspace.active)?.text===text;backup.close();return match;}));store.close();assert.deepEqual(errors,[]);
-    console.log('PASS automatic startup check, real public-feed download, SHA-512 verification, silent installation and preservation of text, tabs, preferences and backup');
+    console.log('PASS automatic check, explicit download and restart, SHA-512 verification, installation and preservation of text, tabs, preferences and backup');
     console.log('DATA='+data);console.log('INSTALLED='+destination);clearTimeout(deadline);process.exit(0);
   }catch(error){console.error(error);process.exitCode=1;if(page&&!page.isClosed()){console.error('Updater state:',await Promise.race([page.evaluate(()=>window.margin.updates('get')).catch(()=>null),pause(1000).then(()=>null)]));await page.screenshot({path:path.join(root,'test-results','real-update-failure.png'),timeout:2000}).catch(()=>{});}await cleanup();clearTimeout(deadline);process.exit(1);}
 })();

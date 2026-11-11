@@ -26,11 +26,13 @@ These are unsigned development builds. Linux desktop behavior is tested; Windows
 
 ## Updates inside Slate
 
-Install version 1.3 or newer once using the Windows installer or Linux AppImage. Existing notes, groups, tabs, history, and preferences stay in the same library folder.
+Install version 1.6 or newer using the Windows installer or Linux AppImage. Existing notes, groups, tabs, history, and preferences stay in the same library folder.
 
-Slate checks for published stable releases after opening. **Update available** appears above **On this device**, with download progress below it. Downloads run in the background; after verification, Slate flushes pending text, saves the workspace, creates a consistent backup, then installs silently and relaunches automatically. A save or backup error keeps Slate open and pauses installation for an explicit retry. **Help → Check for updates** and About also expose status and recovery actions. Ordinary closing never bypasses these checks.
+Slate checks for published stable releases after opening. When a release is available, **Download update** appears above **On this device**. Click it to download in the background, with progress underneath. After verification, the same button becomes **Restart to update**. Slate stays open until you click it; then it flushes pending text, saves the workspace, creates a consistent backup, installs silently, and relaunches.
 
-When upgrading from 1.2, use its existing **Download update → Restart to install** controls once to acquire 1.3. Automatic installation applies thereafter.
+Save or backup errors keep Slate open with an explicit retry. Ordinary closing never installs a downloaded update. If you reopen after downloading, a Download update click lets the updater validate and reuse its cache before offering restart. **Help → Check for updates** and About show details and the same download/restart actions; a compact action remains available with the sidebar hidden.
+
+Versions 1.3–1.5 may automatically acquire and install 1.6 once using their existing policy. After 1.6 is installed, future downloads and restarts each wait for your click. From 1.2, use its existing Download update and Restart to install controls once.
 
 Update downloads are public and need no GitHub credentials. The source repository remains private. Development, unpacked, portable, and unsigned macOS packages show a download link instead of trying to replace themselves. Update behavior and its invariants are specified in [docs/updates.md](docs/updates.md).
 
@@ -122,7 +124,7 @@ Slate uses Electron, React, Vite, CodeMirror, and Node's built-in SQLite module.
 | `tests/` | Model/storage checks and actual Electron integration tests |
 | `design/` and `scripts/` | Logo artwork, motion definitions, previews, and asset tools |
 
-The [semantic contract](docs/semantics.md), [1.5 optimization contract](docs/changes-1.5.md), and [update contract](docs/updates.md) define state, transitions, invariants, effects, authority, and assumptions before implementation changes. Text has one authoritative revision history; the editor does not own a separate undo stack.
+The [semantic contract](docs/semantics.md), [1.5 optimization contract](docs/changes-1.5.md), [1.6 updater policy](docs/changes-1.6.md), and [update contract](docs/updates.md) define state, transitions, invariants, effects, authority, and assumptions before implementation changes. Text has one authoritative revision history; the editor does not own a separate undo stack.
 
 ```sh
 npm test              # Model, invariants, and SQLite durability
@@ -156,7 +158,7 @@ npm run package:mac   # macOS ZIP
 
 Output goes to `release/`. Signing and notarization are not configured. The Windows installer and Linux AppImage support in-app updates; the tar archive supports manual replacement.
 
-The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.5.0`.
+The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.6.0`.
 
 For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs or suggest improvements through [Issues](https://github.com/BC-works/slate/issues).
 
@@ -164,4 +166,4 @@ For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CO
 
 [MIT](LICENSE) © 2026 BC-works.
 
-The release operator then runs `npm run publish:downloads -- v1.5.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.
+The release operator then runs `npm run publish:downloads -- v1.6.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.

@@ -51,7 +51,7 @@ function cancelClose(id,message){
 function createUpdates(){
   const fixture=!app.isPackaged&&process.env.MARGIN_TEST_UPDATER==='1';
   const unsupported=fixture?null:!app.isPackaged?'Install Slate using the Windows installer or Linux AppImage to enable in-app updates.':process.platform==='win32'&&!process.env.PORTABLE_EXECUTABLE_FILE&&fs.existsSync(path.join(path.dirname(process.execPath),'Uninstall Slate.exe'))?null:process.platform==='linux'&&process.env.APPIMAGE?null:'This package cannot install updates. Use the Windows installer or Linux AppImage from the downloads page.';
-  updates=new UpdateController({version:app.getVersion(),unsupported,automatic:!fixture||process.env.MARGIN_TEST_UPDATE_AUTO==='1',createUpdater:()=>{
+  updates=new UpdateController({version:app.getVersion(),unsupported,createUpdater:()=>{
     if(fixture)return require('../tests/update-fixture.cjs').createUpdater({app,dataPath:app.getPath('userData')});
     const {NsisUpdater,AppImageUpdater}=require('electron-updater');
     return process.platform==='win32'?new NsisUpdater():new AppImageUpdater();

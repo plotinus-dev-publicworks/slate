@@ -7,7 +7,7 @@ import {Editor} from './Editor.jsx';
 import {Collection} from './Collection.jsx';
 import {SearchDialog} from './SearchDialog.jsx';
 import {VirtualList} from './VirtualList.jsx';
-import {useUpdates,UpdatesPanel,SidebarUpdate,updateLabel} from './Updates.jsx';
+import {useUpdates,UpdatesPanel,SidebarUpdate,UpdateActionButton} from './Updates.jsx';
 import {shortcutAction} from '../core/shortcuts.mjs';
 import slateLogo from './assets/slate-red-thread.svg';
 import {title,noteSummary,revision,resolveRevision,groups,searchNotes,sidebarSections,backlinks} from '../core/model.mjs';
@@ -28,6 +28,7 @@ export default function App(){
   const command=(type,payload)=>{if(frozen.current)return;try{return issue(type,payload);}catch(e){notify(e.message);}};
   const open=id=>{if(live.current.notes[id]?.status==='trashed'){setModal({type:'trashPreview',id});return;}command('OPEN',{id});};
   const scope=value=>command('SIDEBAR',{scope:value});
+  const runUpdate=kind=>window.margin.updates(kind).catch(error=>notify(error.message));
   const closeTabs=async ids=>{if(ids.includes(live.current?.workspace.active)){editor.current?.blur();await new Promise(resolve=>setTimeout(resolve,0));}command('CLOSE',{ids});};
   const action=async(name,target)=>{
     if(frozen.current)return;
@@ -134,7 +135,7 @@ export default function App(){
           <section className="notes-section" aria-label="Recent notes"><div className="section-heading"><button className="section-toggle" onClick={()=>scope('recent')}><ChevronDown size={15}/><span>Recent notes</span></button><span className="section-count">{recent.length}</span></div>
           <VirtualList className="note-list" items={recent} renderItem={noteRow} external/>{!recent.length&&<div className="empty-list"><p>{groupScope?'No unpinned notes in this group.':'No recent notes.'}</p>{groupScope&&<button className="text-button" onClick={()=>command('NEW',{groupId:groupScope.id})}>New note in group <Plus size={15}/></button>}</div>}</section>
         </div>
-        <div className="sidebar-bottom"><button className={collection?.kind==='archive'?'active':''} onClick={()=>command('COLLECTION',{kind:'archive'})}><Archive size={14}/><span>Archive</span>{counts.archive>0&&<span className="count">{counts.archive}</span>}</button><button className={collection?.kind==='trash'?'active':''} onClick={()=>command('COLLECTION',{kind:'trash'})}><Trash2 size={14}/><span>Trash</span>{counts.trash>0&&<span className="count">{counts.trash}</span>}</button><SidebarUpdate updates={updates} open={()=>action('updates')}/><div className="sidebar-footer"><span><HardDrive size={12}/>On this device</span><IconButton label="Appearance and settings" onClick={()=>action('settings')}><Settings size={16}/></IconButton></div></div>
+        <div className="sidebar-bottom"><button className={collection?.kind==='archive'?'active':''} onClick={()=>command('COLLECTION',{kind:'archive'})}><Archive size={14}/><span>Archive</span>{counts.archive>0&&<span className="count">{counts.archive}</span>}</button><button className={collection?.kind==='trash'?'active':''} onClick={()=>command('COLLECTION',{kind:'trash'})}><Trash2 size={14}/><span>Trash</span>{counts.trash>0&&<span className="count">{counts.trash}</span>}</button><SidebarUpdate updates={updates} run={runUpdate}/><div className="sidebar-footer"><span><HardDrive size={12}/>On this device</span><IconButton label="Appearance and settings" onClick={()=>action('settings')}><Settings size={16}/></IconButton></div></div>
         <div className="sidebar-resizer" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))command('SIDEBAR',{sidebarWidth:e.clientX});}}/>
       </aside>}
       <main className="workspace">
@@ -148,7 +149,7 @@ export default function App(){
           <div className="document-divider" role="separator" aria-label="Start of note"/>
           <div className={`document-body ${v?.mode==='preview'?'previewing':''}`}><div className={v?.mode==='preview'?'editor-hidden':'editor-visible'}><Editor key={active} ref={editor} state={s} id={active} issue={command} live={live}/></div>{v?.mode==='preview'&&<Markdown text={r.text} onNote={open} notify={notify}/>}</div>
         </>:<div className="empty-workspace"><div className="empty-mark"><Logo/></div><h1>No note open</h1><button className="primary-button" onClick={()=>action('new')}><Plus size={16}/>New note<kbd>{shortcut} N</kbd></button><button className="text-button" onClick={()=>action('daily')}><CalendarDays size={14}/>Open today’s note</button></div>}
-        <footer className="statusbar"><span className={`save-status ${status==='error'?'error':''}`} role="status" data-testid="save-status">{status==='saving'?<Loader2 size={12} className="spin"/>:status==='error'?<AlertCircle size={12}/>:<Check size={12}/>}<span>{status==='saving'?'Saving…':status==='error'?'Not saved':'Saved locally'}</span></span>{(!s.prefs.sidebar||s.prefs.focus)&&updates&&['available','downloading','ready','preparing','error'].includes(updates.phase)&&<button className="update-status" onClick={()=>action('updates')}><Download size={12}/>{updateLabel(updates)}</button>}{n&&!collection&&<div className="status-right"><span>Ln {line}, Col {column}</span><button onClick={()=>action('preview')}>{v?.mode==='preview'?'Preview':'Markdown'}</button><span>UTF-8</span><IconButton label="Distraction-free mode" onClick={()=>action('focus')}><Focus size={13}/></IconButton></div>}</footer>
+        <footer className="statusbar"><span className={`save-status ${status==='error'?'error':''}`} role="status" data-testid="save-status">{status==='saving'?<Loader2 size={12} className="spin"/>:status==='error'?<AlertCircle size={12}/>:<Check size={12}/>}<span>{status==='saving'?'Saving…':status==='error'?'Not saved':'Saved locally'}</span></span>{(!s.prefs.sidebar||s.prefs.focus)&&updates&&['available','downloading','ready','preparing','installing','error'].includes(updates.phase)&&<UpdateActionButton className="update-status" updates={updates} run={runUpdate}/>}{n&&!collection&&<div className="status-right"><span>Ln {line}, Col {column}</span><button onClick={()=>action('preview')}>{v?.mode==='preview'?'Preview':'Markdown'}</button><span>UTF-8</span><IconButton label="Distraction-free mode" onClick={()=>action('focus')}><Focus size={13}/></IconButton></div>}</footer>
       </main>
     </div>
     {menu&&<div className="popup-menu" role="menu" style={{left:menu.x,top:menu.y}} onClick={e=>e.stopPropagation()}>{contextItems.map(([label,fn,Icon=FileText],i)=>label==='-'?<div className="menu-separator" key={i}/>:<button role="menuitem" key={label} onClick={()=>{setMenu(null);fn();}}><Icon size={14}/><span>{label}</span></button>)}</div>}

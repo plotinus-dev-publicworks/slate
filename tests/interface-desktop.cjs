@@ -5,7 +5,7 @@ const path=require('node:path');
 const root=path.join(__dirname,'..');
 fs.mkdirSync(path.join(root,'.test-data'),{recursive:true});fs.mkdirSync(path.join(root,'test-results'),{recursive:true});
 let app,page;
-async function launch(data,automatic=false){app=await electron.launch({args:['--no-sandbox',root],env:{...process.env,MARGIN_DATA_DIR:data,...(automatic?{MARGIN_TEST_UPDATER:'1',MARGIN_TEST_UPDATE_AUTO:'1'}:{})},timeout:30000});page=await app.firstWindow();page.setDefaultTimeout(15000);await page.getByTestId('note-editor').waitFor();}
+async function launch(data,fixture=false){app=await electron.launch({args:['--no-sandbox',root],env:{...process.env,MARGIN_DATA_DIR:data,...(fixture?{MARGIN_TEST_UPDATER:'1',MARGIN_TEST_UPDATE_SLOW:'1'}:{})},timeout:30000});page=await app.firstWindow();page.setDefaultTimeout(15000);await page.getByTestId('note-editor').waitFor();}
 async function menu(name,item){await page.getByRole('navigation',{name:'Application menu'}).getByRole('button',{name,exact:true}).click();await page.getByRole('menuitem',{name:item,exact:true}).click();}
 async function saved(){await page.getByTestId('save-status').filter({hasText:'Saved locally'}).waitFor();}
 async function quit(){const closed=app.waitForEvent('close');await page.getByRole('button',{name:'Close window',exact:true}).click();await closed;app=null;}
@@ -41,13 +41,22 @@ function luminance(rgb){const values=rgb.match(/\d+/g).slice(0,3).map(Number).ma
     }
     while(await page.getByRole('tab').count()){const count=await page.getByRole('tab').count();await page.getByRole('button',{name:/^Close tab /}).first().click();await page.waitForFunction(previous=>document.querySelectorAll('[role=tab]').length<previous,count);}await page.getByRole('heading',{name:'No note open',exact:true}).waitFor();
     assert.equal(await page.getByText(/A passing thought|A place for related thoughts|Your space to think/i).count(),0);assert.equal(await page.locator('.titlebar-label').count(),0);await quit();console.log('PASS theme contrast and functional empty states');
-    const automaticData=fs.mkdtempSync(path.join(root,'.test-data','automatic-'));
-    const {Store}=await import('../core/store.mjs'),{revision}=await import('../core/model.mjs');const seeded=new Store(path.join(automaticData,'library.sqlite'));seeded.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{noteId:'automatic-note',text:'Before background update'}});seeded.close();
-    await launch(automaticData,true);const closed=app.waitForEvent('close');
-    const button=page.locator('.sidebar-update').getByRole('button',{name:'Update available',exact:true});await button.waitFor();const bar=page.locator('.sidebar-update progress');await bar.waitFor();
-    const buttonBox=await button.boundingBox(),barBox=await bar.boundingBox(),footerBox=await page.locator('.sidebar-footer').boundingBox();assert.ok(barBox.y>buttonBox.y&&barBox.y<footerBox.y);
-    await page.getByTestId('note-editor').fill('Edited during background update. ✓');await saved();await page.screenshot({path:path.join(root,'test-results','slate-1.3-background-update.png')});await closed;app=null;
-    const marker=JSON.parse(fs.readFileSync(path.join(automaticData,'update-installed.json')));assert.deepEqual(marker.args,[true,true]);const restored=new Store(path.join(automaticData,'library.sqlite'));assert.equal(revision(restored.state,'automatic-note').text,'Edited during background update. ✓');assert.ok(restored.backups().length);restored.close();
-    console.log('PASS startup check downloads in the sidebar and automatically saves, backs up, installs silently and restarts');
+    const updateData=fs.mkdtempSync(path.join(root,'.test-data','user-update-'));
+    const {Store}=await import('../core/store.mjs'),{revision}=await import('../core/model.mjs');const seeded=new Store(path.join(updateData,'library.sqlite'));seeded.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{noteId:'update-note',text:'Before user-controlled update'}});seeded.close();
+    await launch(updateData,true);
+    const download=page.locator('.sidebar-update').getByRole('button',{name:'Download update',exact:true});await download.waitFor();
+    await new Promise(resolve=>setTimeout(resolve,200));assert.equal((await page.evaluate(()=>window.margin.updates('get'))).phase,'available');assert.equal(fs.existsSync(path.join(updateData,'update-download-started.json')),false);assert.equal(await page.locator('.sidebar-update progress').count(),0);
+    const buttonBox=await download.boundingBox(),footerBox=await page.locator('.sidebar-footer').boundingBox();assert.ok(buttonBox.y<footerBox.y);
+    await page.getByTestId('note-editor').fill('Writing while an update waits. ✓');await saved();await page.screenshot({path:path.join(root,'test-results','slate-1.6-download.png')});
+    await download.click();const bar=page.locator('.sidebar-update progress');await bar.waitFor();assert.ok(await page.locator('.sidebar-update').getByRole('button',{name:'Downloading update…',exact:true}).isDisabled());
+    await page.getByTestId('note-editor').fill('Edited during the chosen download. ✓');await saved();
+    const restart=page.locator('.sidebar-update').getByRole('button',{name:'Restart to update',exact:true});await restart.waitFor();await restart.dispatchEvent('click',{detail:2});await new Promise(resolve=>setTimeout(resolve,200));assert.equal((await page.evaluate(()=>window.margin.updates('get'))).phase,'ready');assert.equal(fs.existsSync(path.join(updateData,'update-installed.json')),false);
+    await page.getByTestId('note-editor').fill('Edited after downloading, before restarting. ✓');await saved();await page.screenshot({path:path.join(root,'test-results','slate-1.6-ready.png')});await quit();assert.equal(fs.existsSync(path.join(updateData,'update-installed.json')),false);console.log('PASS startup availability waits for Download; verified completion waits for Restart; normal quit does not install');
+    await launch(updateData,true);await page.locator('.sidebar-update').getByRole('button',{name:'Download update',exact:true}).waitFor();assert.equal(JSON.parse(fs.readFileSync(path.join(updateData,'update-download-started.json'))).count,1);
+    await page.getByRole('button',{name:'Hide sidebar',exact:true}).click();await page.locator('.statusbar').getByRole('button',{name:'Download update',exact:true}).click();await page.getByRole('button',{name:'Show sidebar',exact:true}).click();
+    await page.locator('.sidebar-update').getByRole('button',{name:'Restart to update',exact:true}).waitFor();
+    await page.getByTestId('note-editor').fill('The final thought before the chosen update. ✓');await saved();const beforeUpdate=(await page.evaluate(()=>window.margin.load())).state;const closed=app.waitForEvent('close');await page.locator('.sidebar-update').getByRole('button',{name:'Restart to update',exact:true}).click();await closed;app=null;
+    const marker=JSON.parse(fs.readFileSync(path.join(updateData,'update-installed.json')));assert.deepEqual(marker.args,[true,true]);const restored=new Store(path.join(updateData,'library.sqlite'));assert.equal(revision(restored.state,'update-note').text,'The final thought before the chosen update. ✓');assert.deepEqual(restored.state.workspace.tabs,beforeUpdate.workspace.tabs);assert.ok(restored.backups().length);restored.close();
+    console.log('PASS compact status Download and sidebar Restart perform only their current action; installation follows durable save and backup');
   }catch(error){console.error(error);process.exitCode=1;if(page&&!page.isClosed())await page.screenshot({path:path.join(root,'test-results','interface-failure.png')}).catch(()=>{});if(app)await app.close().catch(()=>{});}
 })();

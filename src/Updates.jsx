@@ -26,14 +26,28 @@ export function updateLabel(updates){
   if(phase==='unsupported')return 'Get the installed version';
   return 'Check for updates';
 }
-export function SidebarUpdate({updates,open}){
+export function updateControl(updates){
+  const phase=updates?.phase;
+  if(phase==='available')return {label:'Download update',action:'download'};
+  if(phase==='ready')return {label:'Restart to update',action:'install'};
+  if(phase==='downloading')return {label:'Downloading update…',disabled:true};
+  if(phase==='preparing')return {label:'Saving before restart…',disabled:true};
+  if(phase==='installing')return {label:'Updating Slate…',disabled:true};
+  if(phase==='error')return {label:'Retry update check',action:'check'};
+  return {label:'Check for updates',action:'check',disabled:phase==='checking'||phase==='unsupported'};
+}
+export function UpdateActionButton({updates,run,className=''}){
+  const control=updateControl(updates),Icon=control.disabled?Loader2:control.action==='install'?RotateCcw:Download;
+  return <button className={`update-action ${className}`} onClick={event=>{if(event.detail<=1&&control.action)run(control.action);}} disabled={control.disabled}><Icon size={15} className={control.disabled?'spin':undefined}/><span>{control.label}</span></button>;
+}
+export function SidebarUpdate({updates,run}){
   if(!updates||!['available','downloading','ready','preparing','installing','error'].includes(updates.phase))return null;
   const downloading=updates.phase==='downloading',complete=['ready','preparing','installing'].includes(updates.phase),failed=updates.phase==='error';
   const percent=updates.progress?.total?Math.floor(100*updates.progress.transferred/updates.progress.total):null;
   return <div className="sidebar-update" data-testid="sidebar-update" role="status">
-    <button className="sidebar-update-button" onClick={open} disabled={['preparing','installing'].includes(updates.phase)}><Download size={15}/><span>{failed?(updates.error?.stage==='download'?'Update download failed':'Update check failed'):complete?'Update ready':'Update available'}</span></button>
+    <UpdateActionButton className="sidebar-update-button" updates={updates} run={run}/>
     {(downloading||complete)&&<progress aria-label="Update download progress" max={complete?1:updates.progress?.total||1} value={complete?1:updates.progress?.total?updates.progress.transferred:undefined}/>}
-    <small>{failed?'Open to retry.':updates.error?'Automatic update paused.':downloading?`Downloading${percent===null?'…':` · ${percent}%`}`:complete?'Saving and installing…':'Downloading in the background…'}</small>
+    <small title={updates.error?.message}>{failed?(updates.error?.stage==='download'?'Download failed.':'Couldn’t check for updates.'):updates.error?'Update paused. Click to retry.':downloading?`Downloading${percent===null?'…':` · ${percent}%`}`:updates.phase==='ready'?`Download complete · ${updates.candidate.version}`:updates.phase==='preparing'?'Saving notes and creating a backup…':updates.phase==='installing'?'Installing and reopening Slate…':`Update available · ${updates.candidate.version}`}</small>
   </div>;
 }
 export function UpdatesPanel({updates,run}){
@@ -41,15 +55,15 @@ export function UpdatesPanel({updates,run}){
   const busy=['checking','downloading','preparing','installing'].includes(updates.phase);
   return <div className="updates-panel">
     <div className="update-heading">{busy?<Loader2 className="spin" size={23}/>:updates.phase==='current'?<Check size={23}/>:<Download size={23}/>}<div><strong>{updateLabel(updates)}</strong><span>Installed version · {updates.currentVersion}</span></div></div>
-    {updates.candidate&&<p className="dialog-description">Version {updates.candidate.version}{updates.automatic?' downloads in the background and installs after your workspace is saved and backed up.':updates.phase==='ready'?' has downloaded and is ready. Your notes will be saved and backed up before restarting.':' is available.'}</p>}
+    {updates.candidate&&<p className="dialog-description">Version {updates.candidate.version}{updates.phase==='ready'?' has downloaded. Choose Restart to update when you’re ready. Your notes will be saved and backed up first.':updates.phase==='downloading'?' is downloading. You can keep writing; installation waits for your restart click.':updates.phase==='preparing'||updates.phase==='installing'?' is being installed after saving and backing up your notes.':' is available. Choose Download update to download it.'}</p>}
     {updates.phase==='downloading'&&<progress aria-label="Update download progress" max={updates.progress?.total||1} value={updates.progress?.transferred||0}/>}
     {updates.error&&<p className="update-error" role="alert"><AlertCircle size={15}/><span>{updates.error.message}{updates.phase==='ready'?' Save your latest changes, then try restarting again.':' Check your connection and try again.'}</span></p>}
     {updates.unsupported&&<p className="dialog-description">{updates.unsupported}</p>}
     {updates.candidate?.notes&&<div className="update-release-notes"><h3>What’s new</h3><p>{updates.candidate.notes}</p></div>}
     <div className="dialog-footer">
       <button className="text-button" onClick={()=>window.margin.external(updates.downloadsUrl)}>Downloads & release notes<ArrowUpRight size={13}/></button>
-      {updates.phase==='available'?<button className="primary-button" onClick={()=>run('download')}><Download size={14}/>Download update</button>:updates.phase==='ready'?<button className="primary-button" onClick={()=>run('install')}><RotateCcw size={14}/>Restart to install</button>:updates.phase!=='unsupported'&&<button className="secondary-button" disabled={busy} onClick={()=>run('check')}>{busy?<Loader2 size={14} className="spin"/>:<RotateCcw size={14}/>}Check for updates</button>}
+      {updates.phase!=='unsupported'&&<UpdateActionButton className={['available','ready'].includes(updates.phase)?'primary-button':'secondary-button'} updates={updates} run={run}/>}
     </div>
-    <p className="fine-print">{updates.automatic?'New versions download and install automatically.':'Updates are downloaded only when you choose.'} Your notes stay on this device.</p>
+    <p className="fine-print">Slate checks automatically. Downloading and restarting each wait for your click. Your notes stay on this device.</p>
   </div>;
 }
