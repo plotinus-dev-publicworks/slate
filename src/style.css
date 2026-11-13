@@ -17,32 +17,35 @@
 /* Keep the action button as the pointer target when its icon/label changes. */
 .update-action>*{pointer-events:none}
 
-/* Child tabs have their own blue palette and bounded, bordered navigation rows. */
-.app{--sub-bg:#202f40;--sub-border:#4c6e91;--sub-ink:#d1e7ff;--sub-active:#78b7f2;--sub-on-active:#071b2e}
-.theme-paper{--sub-bg:#edf4fc;--sub-border:#adc6e2;--sub-ink:#214f7d;--sub-active:#2868a8;--sub-on-active:#fff}
-.theme-forest{--sub-bg:#20343e;--sub-border:#527b90;--sub-ink:#d1e8f6;--sub-active:#86c5e8;--sub-on-active:#10262f}
+/* Notebook pages derive their entire palette from the selected app theme. */
+.app{--page-tray:color-mix(in srgb,var(--sidebar) 94%,var(--accent));--page-border:color-mix(in srgb,var(--bg) 80%,var(--secondary));--page-tab:color-mix(in srgb,var(--bg) 94%,var(--accent));--page-fold:color-mix(in srgb,var(--bg) 80%,var(--accent));--page-hover:color-mix(in srgb,var(--bg) 88%,var(--accent))}
 .tree-note{display:flex;align-items:center;padding-left:calc(var(--note-depth,0)*16px)}
 .tree-note>.note-row-main{flex:1;min-width:0;width:auto;padding-left:4px;padding-right:21px}
 .note-tree-toggle,.note-tree-spacer{width:22px;min-width:22px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--secondary);border-radius:4px}
 .note-tree-toggle:hover{background:var(--selected);color:var(--text)}
 .subnote-item .note-row-title{font-size:13px}
-.subnote-item .note-row-title>svg{color:var(--sub-ink)}
+.subnote-item .note-row-title>svg{color:var(--accent)}
 .subnote-count{margin-left:auto;color:var(--muted);font-size:11px;border:1px solid var(--border);border-radius:4px;padding:0 4px}
-.subnote-stack{margin:0 var(--note-inset) 16px;flex-shrink:0;max-height:30vh;overflow:auto;border:1px solid var(--sub-border);border-radius:7px;background:var(--sub-bg)}
-.subnote-row{display:flex;align-items:center;gap:8px;min-height:48px;padding:7px 9px;color:var(--sub-ink)}
-.subnote-row+.subnote-row{border-top:1px solid var(--sub-border)}
-.subnote-context{flex:0 1 110px;min-width:60px;display:flex;flex-direction:column;gap:2px;padding-left:3px;overflow:hidden}
-.subnote-context>span{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
-.subnote-context>small{font-size:11px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;opacity:.85}
-.subnote-tabs{display:flex;align-items:center;gap:5px;flex:1;min-width:0;overflow:auto;padding:1px}
-.subnote-tab{display:flex;align-items:center;gap:6px;flex-shrink:0;max-width:210px;border:1px solid var(--sub-border);border-radius:6px;padding:6px 7px 6px 9px;min-height:32px;color:var(--sub-ink);font-size:13px;cursor:pointer;white-space:nowrap}
+.subnote-stack{margin:0 var(--note-inset) 16px;flex-shrink:0;max-height:30vh;overflow:auto;border:1px solid var(--page-border);border-radius:8px;background:var(--page-tray);box-shadow:0 1px 2px #00000004}
+.subnote-row{display:flex;align-items:stretch;gap:12px;min-height:58px;padding:9px 10px 0;color:var(--secondary)}
+.subnote-row+.subnote-row{border-top:1px solid var(--page-border)}
+.subnote-context{flex:0 1 108px;min-width:60px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 3px 9px;overflow:hidden}
+.subnote-context>span{font-size:13px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--secondary)}
+.subnote-context>small{font-size:12px;color:var(--muted);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.subnote-tabs{display:flex;align-items:stretch;gap:5px;flex:1;min-width:0;overflow:auto;padding:0 2px;scrollbar-width:thin}
+.subnote-tab{position:relative;display:flex;align-items:center;gap:7px;flex-shrink:0;max-width:210px;min-height:40px;margin-top:4px;padding:8px 9px 8px 11px;border:1px solid var(--page-border);border-bottom:0;border-radius:7px 11px 0 0;background:var(--page-tab);color:var(--secondary);font-size:13px;cursor:pointer;white-space:nowrap;transition:box-shadow .12s}
 .subnote-tab>span{overflow:hidden;text-overflow:ellipsis}
-.subnote-tab:hover{background:var(--selected)}
-.subnote-tab.active{background:var(--sub-active);border-color:var(--sub-active);color:var(--sub-on-active)}
-.subnote-close{display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:4px;flex-shrink:0}
-.subnote-close:hover{background:#80808035}
-.subnote-main{padding-right:10px}
-.add-subnote{color:var(--sub-ink);flex-shrink:0}
+.subnote-tab>svg{color:var(--muted)}
+.subnote-tab:hover{background:var(--page-hover);color:var(--text)}
+.subnote-tab.active{margin-top:0;padding-top:11px;background:var(--bg);color:var(--text);border-top:2px solid var(--accent);box-shadow:0 -1px 3px #00000006}
+.subnote-tab.active>svg{color:var(--accent)}
+.subnote-tab.active:after{content:'';position:absolute;top:0;right:0;width:7px;height:7px;pointer-events:none;border-radius:0 7px 0 2px;background:linear-gradient(45deg,var(--page-fold) 48%,var(--page-tray) 52%)}
+.subnote-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+.subnote-close{transition:box-shadow .12s;display:flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:4px;flex-shrink:0;color:var(--muted)}
+.subnote-close:hover{background:var(--selected);color:var(--text)}
+.subnote-main{padding-right:12px}
+.add-subnote{transition:box-shadow .12s;color:var(--secondary);align-self:center;margin-bottom:8px;flex-shrink:0;border:1px solid transparent}
+.add-subnote:hover{border-color:var(--page-border);background:var(--bg)}
 .new-subnote-button{display:flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap;padding:6px 8px;border:1px solid var(--border);border-radius:5px;color:var(--secondary)}
 .new-subnote-button:hover{background:var(--selected);color:var(--text)}
 .new-subnote-button:disabled,.add-subnote:disabled{opacity:.4;cursor:default}

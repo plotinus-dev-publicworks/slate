@@ -1,6 +1,6 @@
 # Slate 1.7 subnote model
 
-Defined before implementation. Notes form a forest, with independent text/history per node. Existing saving, compact edits, bounded caches, and click-controlled updates remain intact.
+Defined before implementation. [The 1.7.1 extension](changes-1.7.1.md) supersedes the initial blue styling with theme-derived page presentation; the hierarchy and persistence model below stays authoritative. Notes form a forest, with independent text/history per node. Existing saving, compact edits, bounded caches, and click-controlled updates remain intact.
 
 ## Independent state and derived values
 
