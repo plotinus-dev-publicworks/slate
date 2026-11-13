@@ -32,7 +32,7 @@ Slate checks for published stable releases after opening. When a release is avai
 
 Save or backup errors keep Slate open with an explicit retry. Ordinary closing never installs a downloaded update. If you reopen after downloading, a Download update click lets the updater validate and reuse its cache before offering restart. **Help → Check for updates** and About show details and the same download/restart actions; a compact action remains available with the sidebar hidden.
 
-Versions 1.3–1.5 may automatically acquire and install 1.6 once using their existing policy. After 1.6 is installed, future downloads and restarts each wait for your click. From 1.2, use its existing Download update and Restart to install controls once.
+Versions 1.3–1.5 may automatically acquire and install a newer release once using their existing policy. After upgrading to 1.6 or later, future downloads and restarts each wait for your click. From 1.2, use its existing Download update and Restart to install controls once.
 
 Update downloads are public and need no GitHub credentials. The source repository remains private. Development, unpacked, portable, and unsigned macOS packages show a download link instead of trying to replace themselves. Update behavior and its invariants are specified in [docs/updates.md](docs/updates.md).
 
