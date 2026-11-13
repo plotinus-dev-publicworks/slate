@@ -31,6 +31,7 @@ jobs:
           mkdir -p test-results
           gh api repos/BC-works/slate-downloads/releases/latest > test-results/expected-public-update.json
       - name: Verify actual download and installation
+        shell: bash
         env:
           SLATE_OLD_APPIMAGE: ${{ github.workspace }}/release/verification/Slate-1.1.99-x86_64.AppImage
         run: xvfb-run -a node tests/released-update.cjs 2>&1 | tee test-results/released-update.log
