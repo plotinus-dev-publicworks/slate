@@ -98,8 +98,8 @@ async function quit(){const done=app.waitForEvent('close');await page.getByRole(
     await page.locator('.sidebar-bottom').getByRole('button',{name:/^Trash/}).click();await page.locator('.note-row-main').filter({hasText:'Imported thought'}).click();await page.getByRole('button',{name:'Restore note',exact:true}).click();await saved();
     console.log('PASS archive/trash/restore and tab-reference repair');
     // Reorder using actual drag events and retain the result on restart.
-    const tabs=page.getByRole('tab');await tabs.last().dragTo(tabs.first());await saved();
-    await page.getByRole('tab').filter({hasText:'Garden ideas'}).click();
+    const tabs=page.getByRole('tablist',{name:'Open notes',exact:true}).getByRole('tab');await tabs.last().dragTo(tabs.first());await saved();
+    await page.getByRole('tablist',{name:'Open notes',exact:true}).getByRole('tab').filter({hasText:'Garden ideas'}).click();
     await page.getByTestId('note-editor').press('Control+End');await page.keyboard.press('ArrowLeft');await saved();
     const before=await getState(),beforeText=readRevision(before,gardenId).text;
     await quit();await launch();state=await getState();assert.equal(state.workspace.active,gardenId);assert.deepEqual(state.workspace.tabs,before.workspace.tabs);assert.equal(state.prefs.theme,'paper');assert.equal(state.prefs.font,'mono');assert.equal(state.workspace.views[gardenId].head,before.workspace.views[gardenId].head);assert.equal(readRevision(state,gardenId).text,beforeText);

@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useId,useRef,useState,useMemo} from 'react';
 import {Search,X,FileText,Archive,Pin} from 'lucide-react';
-import {searchNotes,title,revision} from '../core/model.mjs';
+import {searchNotes,title,revision,effectiveStatus,effectiveGroupId,notePath} from '../core/model.mjs';
 import {VirtualList} from './VirtualList.jsx';
 
 function Highlight({text,query}){
@@ -36,7 +36,7 @@ export function SearchDialog({state,command,close,choose}){
       <div className="search-dialog-input"><Search size={20}/><input ref={input} aria-label="Search notes" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls={listId} aria-activedescendant={active?`${prefix}-${active}`:undefined} placeholder="Search titles and note contents" value={query} onChange={event=>command('SIDEBAR',{query:event.target.value})}/>{query&&<button className="icon-button" aria-label="Clear search" onClick={()=>{command('SIDEBAR',{query:''});input.current?.focus();}}><X size={17}/></button>}</div>
       <div className="search-result-summary" role="status">{rows.length} {rows.length===1?'note':'notes'}{query?' found':' · Active and archived notes'}</div>
       <VirtualList className="search-results virtual-search-list" ref={list} items={rows} rowHeight={148} role="listbox" id={listId} aria-label="Matching notes" renderItem={note=><button key={note.id} id={`${prefix}-${note.id}`} type="button" role="option" aria-selected={note.id===active} tabIndex={-1} className="search-result" onClick={()=>select(note.id)}>
-          <FileText size={19}/><span className="search-result-content"><strong><Highlight text={title(state,note.id)} query={query}/></strong><small><Highlight text={bodySnippet(note)||'Empty note'} query={query}/></small><span className="search-result-meta">{note.groupId&&<span>{state.groups[note.groupId].name}</span>}{note.pinned&&<span><Pin size={12}/>Pinned</span>}{note.status==='archived'&&<span><Archive size={12}/>Archived</span>}</span></span>
+          <FileText size={19}/><span className="search-result-content"><strong><Highlight text={title(state,note.id)} query={query}/></strong><small><Highlight text={bodySnippet(note)||'Empty note'} query={query}/></small><span className="search-result-meta">{effectiveGroupId(state,note.id)&&<span>{state.groups[effectiveGroupId(state,note.id)].name}</span>}{note.parentId&&<span>{notePath(state,note.id).slice(0,-1).map(parent=>title(state,parent.id)).join(' / ')}</span>}{note.pinned&&<span><Pin size={12}/>Pinned</span>}{effectiveStatus(state,note.id)==='archived'&&<span><Archive size={12}/>Archived</span>}</span></span>
         </button>}/>
       {!rows.length&&<p className="search-no-results">No matching notes.</p>}
       <footer className="search-dialog-footer"><span><kbd>↑ ↓</kbd> select <kbd>Enter</kbd> open <kbd>Esc</kbd> close</span><span>Trash is searched separately.</span></footer>

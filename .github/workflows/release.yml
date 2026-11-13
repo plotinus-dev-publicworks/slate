@@ -6,7 +6,7 @@ on:
       tag:
         description: Existing version tag to build and publish
         required: true
-        default: v1.6.0
+        default: v1.7.0
 
 permissions:
   contents: read
@@ -63,6 +63,7 @@ jobs:
           xvfb-run -a npm run test:interface:desktop
           xvfb-run -a npm run test:navigation:desktop
           xvfb-run -a npm run test:performance:desktop
+          xvfb-run -a npm run test:subnotes:desktop
       - name: Package the desktop app
         if: runner.os == 'Windows'
         run: npm exec -- electron-builder --win --x64 --publish never

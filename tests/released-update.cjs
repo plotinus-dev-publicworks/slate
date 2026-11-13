@@ -20,11 +20,14 @@ const deadline=setTimeout(()=>{console.error('Real update verification exceeded 
 (async()=>{
   try{
     // Seed before launch; explicit download/install must preserve this workspace.
-    const {Store}=await import('../core/store.mjs'),{revision}=await import('../core/model.mjs');
+    const {Store}=await import('../core/store.mjs'),{revision,activeNoteId}=await import('../core/model.mjs');
     const seed=new Store(path.join(library,'library.sqlite'));
     const text='An idea across versions\n\nThe last thought before updating. ✓';
     seed.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{noteId:'first-note',text:'A second tab to preserve'}});
-    seed.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{noteId:'update-note',text}});
+    seed.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{noteId:'update-note',text:'Parent overview preserved during update'}});
+    seed.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{noteId:'update-child',parentId:'update-note',text}});
+    seed.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{noteId:'update-grandchild',parentId:'update-child',text:'Nested details survive too'}});
+    seed.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'OPEN',payload:{id:'update-child'}});
     seed.dispatch({id:crypto.randomUUID(),at:new Date().toISOString(),type:'PREF',payload:{fontSize:20,lineNumbers:true}});
     const before=structuredClone(seed.state);seed.close();
     const proxy=process.env.HTTPS_PROXY||process.env.https_proxy;
@@ -51,10 +54,10 @@ const deadline=setTimeout(()=>{console.error('Real update verification exceeded 
     const destination=path.join(data,asset.name);assert.equal(fs.existsSync(destination),true);assert.equal(fs.existsSync(installed),false);
     const digest=createHash('sha256').update(fs.readFileSync(destination)).digest('hex');assert.equal(`sha256:${digest}`,asset.digest);
     const store=new Store(path.join(library,'library.sqlite'));
-    assert.equal(revision(store.state,before.workspace.active).text,text);assert.deepEqual(store.state.workspace.tabs,before.workspace.tabs);assert.deepEqual(store.state.prefs,before.prefs);
+    assert.equal(revision(store.state,activeNoteId(before)).text,text);assert.deepEqual(store.state.workspace.tabs,before.workspace.tabs);assert.deepEqual(store.state.prefs,before.prefs);assert.deepEqual(store.state.workspace.subtabs,before.workspace.subtabs);assert.deepEqual(store.state.workspace.expandedNotes,before.workspace.expandedNotes);assert.equal(store.state.notes['update-grandchild'].parentId,'update-child');
     const backups=fs.readdirSync(path.join(library,'backups')).filter(name=>name.endsWith('.sqlite'));
-    assert.ok(backups.some(name=>{const backup=new Store(path.join(library,'backups',name));const match=revision(backup.state,before.workspace.active)?.text===text;backup.close();return match;}));store.close();assert.deepEqual(errors,[]);
-    console.log('PASS automatic check, explicit download and restart, SHA-512 verification, installation and preservation of text, tabs, preferences and backup');
+    assert.ok(backups.some(name=>{const backup=new Store(path.join(library,'backups',name));const match=revision(backup.state,activeNoteId(before))?.text===text;backup.close();return match;}));store.close();assert.deepEqual(errors,[]);
+    console.log('PASS automatic check, explicit download and restart, SHA-512 verification, installation and preservation of text, root/child tabs, hierarchy, expansion, preferences and backup');
     console.log('DATA='+data);console.log('INSTALLED='+destination);clearTimeout(deadline);process.exit(0);
   }catch(error){console.error(error);process.exitCode=1;if(page&&!page.isClosed()){console.error('Updater state:',await Promise.race([page.evaluate(()=>window.margin.updates('get')).catch(()=>null),pause(1000).then(()=>null)]));await page.screenshot({path:path.join(root,'test-results','real-update-failure.png'),timeout:2000}).catch(()=>{});}await cleanup();clearTimeout(deadline);process.exit(1);}
 })();

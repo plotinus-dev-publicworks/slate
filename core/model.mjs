@@ -1,21 +1,23 @@
 // Semantic state and transitions. No clocks, I/O, random IDs, or editor-owned history.
 import {TextCache} from './text-cache.mjs';
-export const SCHEMA = 3;
+import {hierarchy,clearHierarchyCache,inheritCreation,rootNoteId,effectiveStatus,effectiveGroupId,notePath,descendantIds,subnoteTabs,activeNoteId} from './hierarchy.mjs';
+export {hierarchy,rootNoteId,effectiveStatus,effectiveGroupId,notePath,descendantIds,subnoteTabs,activeNoteId,childrenOf,sidebarTree} from './hierarchy.mjs';
+export const SCHEMA = 4;
 export const emptyState = () => ({
   schemaVersion: SCHEMA, seq: 0, notes: {}, revisions: {}, groups: {},
-  workspace: {tabs: [], active: null, views: {}, scope: 'recent', query: '', collection:null, groupsOpen: true, sidebarWidth: 248},
+  workspace: {tabs: [], active: null, views: {}, scope: 'recent', query: '', collection:null, groupsOpen: true, sidebarWidth: 320, subtabs:{}, expandedNotes:[]},
   prefs: {theme: 'paper', font: 'mono', fontSize: 18, wrap: true, lineNumbers: false, sidebar: true, focus: false},
   find: {query: '', replace: '', caseSensitive: false, wholeWord: false},
   window: {width: 1280, height: 840, maximized: false}
 });
 export function migrateState(previous){
   if(previous.schemaVersion===SCHEMA)return previous;
-  if(![1,2].includes(previous.schemaVersion))throw new Error('This library needs a different version of Slate. Your notes have not been changed.');
+  if(![1,2,3].includes(previous.schemaVersion))throw new Error('This library needs a different version of Slate. Your notes have not been changed.');
   const old=previous.schemaVersion===1,legacy=old&&previous.prefs.theme==='dark'&&previous.prefs.font==='sans'&&previous.prefs.fontSize===16;
   const collection=old?(['trash','archive'].includes(previous.workspace.scope)?{kind:previous.workspace.scope,query:previous.workspace.query}:null):previous.workspace.collection;
   const baseScope=old&&collection?'recent':previous.workspace.scope;
-  return {...previous,schemaVersion:SCHEMA,seq:previous.seq+1,
-    workspace:{...previous.workspace,scope:['all','pinned'].includes(baseScope)?'recent':baseScope,query:old&&collection?'':previous.workspace.query,collection},
+  return {...previous,schemaVersion:SCHEMA,seq:previous.seq+1,notes:Object.fromEntries(Object.entries(previous.notes).map(([id,n])=>[id,{...n,parentId:null}])),
+    workspace:{...previous.workspace,scope:['all','pinned'].includes(baseScope)?'recent':baseScope,query:old&&collection?'':previous.workspace.query,collection,subtabs:{},expandedNotes:[],sidebarWidth:previous.workspace.sidebarWidth===248?320:Math.min(520,Math.max(240,previous.workspace.sidebarWidth))},
     prefs:old?{...previous.prefs,theme:legacy?'paper':previous.prefs.theme,font:previous.prefs.font==='sans'?'mono':previous.prefs.font,fontSize:previous.prefs.fontSize===16?18:previous.prefs.fontSize}:previous.prefs};
 }
 // Bounded, disposable materialization cache. Immutable revisions store lossless text
@@ -39,7 +41,7 @@ export function resolveRevision(s,id){
 }
 export const revision = (s, id) => resolveRevision(s,s.notes[id]?.head);
 export function isEmptyDraft(s,id){
-  if(s.notes[id]?.status!=='active')return false;
+  if(effectiveStatus(s,id)!=='active'||(hierarchy(s).children.get(id)||[]).length)return false;
   const current=revision(s,id);if(current.text.trim()||current.title?.trim())return false;
   return Object.values(s.revisions).filter(r=>r.noteId===id).every(r=>!r.title?.trim()&&!resolveRevision(s,r.id).text.trim());
 }
@@ -99,30 +101,42 @@ export function transition(previous, c) {
   const ownRevisions=()=>{if(s.revisions===previous.revisions)s.revisions={...s.revisions};};
   const ownGroups=()=>{if(s.groups===previous.groups)s.groups={...s.groups};};
   const ownViews=()=>{if(w.views===previous.workspace.views)w.views={...w.views};};
-  const changeNote = (id,fields) => {const old=get(id);if(Object.entries(fields).every(([key,value])=>old[key]===value))return;ownNotes();s.notes[id]={...old,...fields};};
+  const ownSubtabs=()=>{if(w.subtabs===previous.workspace.subtabs)w.subtabs={...w.subtabs};};
+  const invalidate=()=>{clearHierarchyCache(s.notes);orderCache.delete(s.notes);sectionCache.delete(s.notes);};
+  const setSubtabs=(id,next)=>{const old=w.subtabs[id];if(JSON.stringify(old)===JSON.stringify(next))return;ownSubtabs();if(!next.tabs.length&&next.active===null)delete w.subtabs[id];else w.subtabs[id]=next;};
+  const expand=ids=>{w.expandedNotes=[...new Set([...w.expandedNotes,...ids])].sort();};
+  const addSubtab=(parent,id,select=false)=>{const old=subnoteTabs(s,parent);setSubtabs(parent,{tabs:old.tabs.includes(id)?old.tabs:[...old.tabs,id],active:select?id:old.active});};
+  const closeSubtabs=(parent,ids)=>{const old=subnoteTabs(s,parent),at=old.tabs.indexOf(old.active),tabs=old.tabs.filter(id=>!ids.includes(id));const active=tabs.includes(old.active)?old.active:old.tabs.slice(at+1).find(id=>tabs.includes(id))||old.tabs.slice(0,at).reverse().find(id=>tabs.includes(id))||null;setSubtabs(parent,{tabs,active});};
+  const changeNote = (id,fields) => {const old=get(id);if(Object.entries(fields).every(([key,value])=>old[key]===value))return;ownNotes();const next={...old,...fields};inheritCreation(old,next);s.notes[id]=next;invalidate();};
   const setView = (id, fields) => {
     const text=revision(s,id).text, v={...defaultView(),...w.views[id],...fields};
     const next={...v,...selection(text,v),scroll:position(text,v.scroll),scrollOffset:clamp(v.scrollOffset,-1000,1000)};
     if(JSON.stringify(next)!==JSON.stringify(w.views[id])){ownViews();w.views[id]=next;}
   };
-  const open = id => {must(get(id).status!=='trashed','Restore this note from Trash first.'); if(!w.tabs.includes(id))w.tabs=[...w.tabs,id]; w.active=id; w.collection=null;setView(id,{});};
+  const open = id => {
+    must(effectiveStatus(s,id)!=='trashed','Restore this note from Trash first.');get(id);const path=notePath(s,id),root=path[0].id;
+    if(!w.tabs.includes(root))w.tabs=[...w.tabs,root];w.active=root;w.collection=null;
+    for(let index=1;index<path.length;index++)addSubtab(path[index-1].id,path[index].id,true);
+    const own=subnoteTabs(s,id);if(own.active!==null)setSubtabs(id,{...own,active:null});expand(path.slice(0,-1).map(n=>n.id));setView(id,{});
+  };
   const close = ids => {
     const old=[...w.tabs], i=old.indexOf(w.active);
     w.tabs=old.filter(id=>!ids.includes(id));
     if(!w.tabs.includes(w.active))w.active=old.slice(i+1).find(id=>w.tabs.includes(id)) || old.slice(0,i).reverse().find(id=>w.tabs.includes(id)) || null;
   };
-  const remove = id => {ownNotes();ownViews();ownRevisions();delete s.notes[id];delete w.views[id];for(const [rid,r]of Object.entries(s.revisions))if(r.noteId===id)delete s.revisions[rid];};
+  const remove = id => {ownNotes();ownViews();ownRevisions();delete s.notes[id];delete w.views[id];ownSubtabs();delete w.subtabs[id];w.expandedNotes=w.expandedNotes.filter(value=>value!==id);for(const [rid,r]of Object.entries(s.revisions))if(r.noteId===id)delete s.revisions[rid];invalidate();};
   const groupValid = id => must(id===null || Boolean(s.groups[id]),'This group no longer exists.');
-  const makeNote = (id,text='',customTitle=null,groupId=null,dailyKey=null) => {
+  const makeNote = (id,text='',customTitle=null,groupId=null,dailyKey=null,parentId=null) => {
+    if(parentId!==null){get(parentId);must(effectiveStatus(s,parentId)==='active','Restore the parent note before adding a subnote.');groupId=null;}
     groupValid(groupId); must(!s.notes[id],'Note already exists.');
     must(!dailyKey||!Object.values(s.notes).some(n=>n.dailyKey===dailyKey),'A daily note already exists for this date.');
     const rid=`${c.id}:r`, clean=String(text).replace(/\r\n?/g,'\n');ownNotes();ownRevisions();
     s.revisions[rid]=freezeRevision({id:rid,noteId:id,parent:null,text:clean,title:customTitle,at:c.at,seq,before:{anchor:0,head:0},after:{anchor:0,head:0}});
-    s.notes[id]={id,groupId,status:'active',pinned:false,head:rid,redo:[],lastEditSeq:seq,lastEditAt:c.at,dailyKey};
+    s.notes[id]={id,parentId,groupId,status:'active',pinned:false,head:rid,redo:[],lastEditSeq:seq,lastEditAt:c.at,dailyKey};invalidate();
     open(id);
   };
   const edit = (id,text,customTitle,before,after,force=false,patch=null) => {
-    const n=get(id), r=revision(s,id); must(n.status!=='trashed','Trashed notes are read-only.');
+    const n=get(id), r=revision(s,id); must(effectiveStatus(s,id)!=='trashed','Trashed notes are read-only.');
     const clean=String(text).replace(/\r\n?/g,'\n');
     if(!force&&r.text===clean && r.title===customTitle){if(after)setView(id,after);return;}
     const rid=`${c.id}:r`;ownRevisions();
@@ -131,30 +145,40 @@ export function transition(previous, c) {
     setView(id,selection(clean,after||w.views[id]));
   };
   switch(c.type){
-    case 'NEW': makeNote(p.noteId||`${c.id}:n`,p.text||'',p.title||null,p.groupId||null,p.dailyKey||null); w.scope=p.groupId?`group:${p.groupId}`:'recent';break;
+    case 'NEW': makeNote(p.noteId||`${c.id}:n`,p.text||'',p.title||null,p.groupId||null,p.dailyKey||null,p.parentId||null);if(!p.parentId)w.scope=p.groupId?`group:${p.groupId}`:'recent';break;
     case 'DAILY': {
       must(/^\d{4}-\d{2}-\d{2}$/.test(p.date),'Invalid daily date.');
       const n=Object.values(s.notes).find(n=>n.dailyKey===p.date);
       if(n)open(n.id);else makeNote(`${c.id}:n`,'',null,null,p.date);break;
     }
     case 'OPEN':open(p.id);break;
-    case 'CLOSE':{const ids=w.tabs.filter(id=>(p.ids||[p.id]).includes(id));close(ids);for(const id of ids)if(isEmptyDraft(s,id))remove(id);break;}
-    case 'REORDER': {must(w.tabs.includes(p.id),'Tab not open.');w.tabs=w.tabs.filter(id=>id!==p.id);w.tabs.splice(clamp(p.index,0,w.tabs.length),0,p.id);break;}
+    case 'FOCUS_TAB':{must(w.tabs.includes(p.id)&&get(p.id).parentId===null,'Tab not open.');w.active=p.id;w.collection=null;expand(notePath(s,activeNoteId(s)).slice(0,-1).map(n=>n.id));break;}
+    case 'TREE_EXPAND':get(p.id);must(typeof p.expanded==='boolean','Invalid expansion.');w.expandedNotes=(p.expanded?[...new Set([...w.expandedNotes,p.id])]:w.expandedNotes.filter(id=>id!==p.id)).sort();break;
+    case 'CLOSE':{const ids=[...new Set(p.ids||[p.id])].filter(id=>s.notes[id]&&(s.notes[id].parentId===null?w.tabs.includes(id):subnoteTabs(s,s.notes[id].parentId).tabs.includes(id)));for(const id of ids){const parent=get(id).parentId;if(parent!==null)closeSubtabs(parent,[id]);}close(ids);for(const id of ids)if(isEmptyDraft(s,id))remove(id);break;}
+    case 'REORDER': {const parent=get(p.id).parentId,old=parent===null?w.tabs:subnoteTabs(s,parent).tabs;must(old.includes(p.id),'Tab not open.');const tabs=old.filter(id=>id!==p.id);tabs.splice(clamp(p.index,0,tabs.length),0,p.id);if(parent===null)w.tabs=tabs;else setSubtabs(parent,{tabs,active:subnoteTabs(s,parent).active});break;}
     case 'EDIT': {const r=revision(s,p.id);get(p.id);must(r.id===p.base,'The note changed before this edit could be applied.');must(!(p.changes!==undefined&&p.text!==undefined),'Ambiguous edit payload.');const result=p.changes===undefined?null:applyTextChanges(r.text,p.changes);edit(p.id,result?result.text:p.text,r.title,p.before,p.after,false,result?.patch);break;}
     case 'RENAME': {const r=revision(s,p.id);get(p.id);edit(p.id,r.text,String(p.title).trim()||null);break;}
-    case 'UNDO': {const n=get(p.id), r=revision(s,p.id);must(n.status!=='trashed','Restore this note first.');if(!r.parent){changed=false;break;}changeNote(p.id,{head:r.parent,redo:[r.id,...n.redo],lastEditSeq:seq,lastEditAt:c.at});setView(p.id,r.before);break;}
-    case 'REDO': {const n=get(p.id);must(n.status!=='trashed','Restore this note first.');if(!n.redo.length){changed=false;break;}const r=s.revisions[n.redo[0]];must(r.parent===n.head,'Invalid redo branch.');changeNote(p.id,{head:r.id,redo:n.redo.slice(1),lastEditSeq:seq,lastEditAt:c.at});setView(p.id,r.after);break;}
+    case 'UNDO': {const n=get(p.id), r=revision(s,p.id);must(effectiveStatus(s,p.id)!=='trashed','Restore this note first.');if(!r.parent){changed=false;break;}changeNote(p.id,{head:r.parent,redo:[r.id,...n.redo],lastEditSeq:seq,lastEditAt:c.at});setView(p.id,r.before);break;}
+    case 'REDO': {const n=get(p.id);must(effectiveStatus(s,p.id)!=='trashed','Restore this note first.');if(!n.redo.length){changed=false;break;}const r=s.revisions[n.redo[0]];must(r.parent===n.head,'Invalid redo branch.');changeNote(p.id,{head:r.id,redo:n.redo.slice(1),lastEditSeq:seq,lastEditAt:c.at});setView(p.id,r.after);break;}
     case 'RESTORE_VERSION': {const r=resolveRevision(s,p.revisionId);must(r?.noteId===p.id,'Version does not belong to this note.');edit(p.id,r.text,r.title,undefined,undefined,true);break;}
     case 'VIEW':get(p.id);setView(p.id,p.view);break;
-    case 'PIN':get(p.id);changeNote(p.id,{pinned:Boolean(p.value)});break;
-    case 'MOVE':get(p.id);groupValid(p.groupId);changeNote(p.id,{groupId:p.groupId});break;
+    case 'PIN':get(p.id);changeNote(rootNoteId(s,p.id),{pinned:Boolean(p.value)});break;
+    case 'MOVE':get(p.id);groupValid(p.groupId);changeNote(rootNoteId(s,p.id),{groupId:p.groupId});break;
+    case 'REPARENT': {
+      const n=get(p.id),parent=p.parentId??null;must(effectiveStatus(s,p.id)==='active','Restore this note before moving it.');if(parent!==null){get(parent);must(effectiveStatus(s,parent)==='active','Restore the destination note first.');must(!descendantIds(s,p.id).includes(parent),'A note cannot be moved into itself or its subnotes.');}
+      if(n.parentId===parent)break;const active=activeNoteId(s),branch=descendantIds(s,p.id),focused=branch.includes(active),wasOpen=n.parentId===null?w.tabs.includes(n.id):subnoteTabs(s,n.parentId).tabs.includes(n.id),groupId=effectiveGroupId(s,n.id);
+      if(n.parentId===null)close([n.id]);else closeSubtabs(n.parentId,[n.id]);
+      changeNote(n.id,{parentId:parent,groupId:parent===null?groupId:null,pinned:false});
+      if(wasOpen){const path=notePath(s,n.id),root=path[0].id;if(!w.tabs.includes(root))w.tabs=[...w.tabs,root];for(let index=1;index<path.length;index++)addSubtab(path[index-1].id,path[index].id);expand(path.slice(0,-1).map(note=>note.id));}
+      if(focused)open(active);break;
+    }
     case 'STATUS': {
-      must(['active','archived','trashed'].includes(p.status),'Invalid lifecycle.');get(p.id);
-      changeNote(p.id,{status:p.status});if(p.status==='trashed')close([p.id]);break;
+      must(['active','archived','trashed'].includes(p.status),'Invalid lifecycle.');get(p.id);changeNote(p.id,{status:p.status});
+      if(p.status!=='trashed')for(const ancestor of notePath(s,p.id).slice(0,-1))if(p.status==='active'||ancestor.status==='trashed')changeNote(ancestor.id,{status:'active'});
+      const hidden=Object.keys(s.notes).filter(id=>effectiveStatus(s,id)==='trashed');close(hidden);for(const parent of Object.keys(w.subtabs))closeSubtabs(parent,hidden);break;
     }
     case 'PURGE': {
-      if(!s.notes[p.id]){changed=false;break;}must(get(p.id).status==='trashed','Only notes still in Trash can be deleted permanently.');
-      close([p.id]);remove(p.id);break;
+      if(!s.notes[p.id]){changed=false;break;}must(effectiveStatus(s,p.id)==='trashed','Only notes still in Trash can be deleted permanently.');const ids=descendantIds(s,p.id);close(ids);for(const parent of Object.keys(w.subtabs))closeSubtabs(parent,ids);for(const id of ids)remove(id);break;
     }
     case 'GROUP_NEW': case 'GROUP_RENAME': {
       const name=String(p.name).normalize('NFC').trim(),id=c.type==='GROUP_NEW'?(p.id||`${c.id}:g`):p.id;
@@ -171,7 +195,7 @@ export function transition(previous, c) {
       for(const key of ['scope','query','groupsOpen','sidebarWidth'])if(key in p)w[key]=p[key];
       must(w.scope==='recent'||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid library scope.');
       if('scope'in p)w.collection=null;
-      w.sidebarWidth=clamp(w.sidebarWidth,200,420);must(typeof w.query==='string'&&w.query.length<=10000,'Invalid search.');break;
+      w.sidebarWidth=clamp(w.sidebarWidth,240,520);must(typeof w.query==='string'&&w.query.length<=10000,'Invalid search.');break;
     }
     case 'COLLECTION': {
       if('kind'in p){must(p.kind===null||['trash','archive'].includes(p.kind),'Invalid collection.');if(p.kind===null)w.collection=null;else if(w.collection?.kind!==p.kind)w.collection={kind:p.kind,query:''};}
@@ -211,12 +235,15 @@ export function assertInvariants(s){
   const w=s.workspace;must(new Set(w.tabs).size===w.tabs.length,'Duplicate tabs.');
   must(w.scope==='recent'||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid sidebar scope.');
   must(w.collection===null||w.collection&&['trash','archive'].includes(w.collection.kind)&&typeof w.collection.query==='string'&&w.collection.query.length<=10000,'Invalid collection.');
-  must(w.tabs.every(id=>s.notes[id]&&s.notes[id].status!=='trashed'),'Invalid open tab.');
+  hierarchy(s);must(Object.keys(w.views).every(id=>s.notes[id]),'Orphan view.');must(w.tabs.every(id=>s.notes[id]?.parentId===null&&effectiveStatus(s,id)!=='trashed'),'Invalid open tab.');
+  must(w.subtabs&&Array.isArray(w.expandedNotes)&&new Set(w.expandedNotes).size===w.expandedNotes.length&&w.expandedNotes.every((id,index)=>typeof id==='string'&&s.notes[id]&&(!index||w.expandedNotes[index-1]<id)),'Invalid expanded notes.');
+  for(const [parent,view]of Object.entries(w.subtabs)){must(s.notes[parent]&&Array.isArray(view.tabs)&&view.tabs.length&&new Set(view.tabs).size===view.tabs.length,'Invalid subnote tabs.');must(view.tabs.every(id=>s.notes[id]?.parentId===parent&&effectiveStatus(s,id)!=='trashed'),'Invalid open subnote.');must(view.active===null||view.tabs.includes(view.active),'Invalid selected subnote.');}
+  const edited=activeNoteId(s);must(edited===null||s.notes[edited]&&rootNoteId(s,edited)===w.active&&effectiveStatus(s,edited)!=='trashed','Invalid active document.');
   must(w.tabs.length?w.tabs.includes(w.active):w.active===null,'Invalid active tab.');
   const names=new Set(),days=new Set();
   for(const g of Object.values(s.groups)){const key=normalizeName(g.name);must(key&&!names.has(key),'Duplicate group name.');names.add(key);}
   for(const n of Object.values(s.notes)){
-    const r=s.revisions[n.head];must(r?.noteId===n.id,'Invalid current revision.');must(!n.groupId||s.groups[n.groupId],'Dangling group.');
+    const r=s.revisions[n.head];must(r?.noteId===n.id,'Invalid current revision.');must(!n.groupId||s.groups[n.groupId],'Dangling group.');must(n.parentId===null||n.groupId===null&&n.pinned===false,'Subnotes inherit their parent group and pin.');
     must(['active','archived','trashed'].includes(n.status),'Invalid note status.');
     if(n.dailyKey){must(!days.has(n.dailyKey),'Duplicate daily note.');days.add(n.dailyKey);}
     let parent=n.head;for(const id of n.redo){const next=s.revisions[id];must(next?.noteId===n.id&&next.parent===parent,'Invalid redo path.');parent=id;}
@@ -227,18 +254,18 @@ export function assertInvariants(s){
 export function searchNotes(s,query,scope='all'){
   const q=query.toLocaleLowerCase(),groupId=scope.startsWith('group:')?scope.slice(6):null;
   return sortedNotes(s,n=>{
-    if(scope==='trash'?n.status!=='trashed':scope==='archive'?n.status!=='archived':scope==='all'?n.status==='trashed':n.status!=='active')return false;
-    if(scope==='pinned'&&!n.pinned || groupId&&n.groupId!==groupId)return false;
+    const status=effectiveStatus(s,n.id);if(scope==='trash'?status!=='trashed':scope==='archive'?status!=='archived':scope==='all'?status==='trashed':status!=='active')return false;
+    if(scope==='pinned'&&!n.pinned || groupId&&effectiveGroupId(s,n.id)!==groupId)return false;
     return !q || `${title(s,n.id)}\n${revision(s,n.id).text}`.toLocaleLowerCase().includes(q);
   });
 }
 export function sidebarSections(s){
   let cache=sectionCache.get(s.notes);if(!cache){cache=new Map();sectionCache.set(s.notes,cache);}const scope=s.workspace.scope;if(cache.has(scope))return cache.get(scope);
-  const notes=searchNotes(s,'',scope),result=Object.freeze({pinned:Object.freeze(notes.filter(n=>n.pinned)),recent:Object.freeze(notes.filter(n=>!n.pinned))});cache.set(scope,result);if(cache.size>8)cache.delete(cache.keys().next().value);return result;
+  const index=hierarchy(s),notes=searchNotes(s,'',scope).filter(n=>n.parentId===null).sort((a,b)=>(index.familyEdit.get(b.id)||0)-(index.familyEdit.get(a.id)||0)||a.id.localeCompare(b.id)),result=Object.freeze({pinned:Object.freeze(notes.filter(n=>n.pinned)),recent:Object.freeze(notes.filter(n=>!n.pinned))});cache.set(scope,result);if(cache.size>8)cache.delete(cache.keys().next().value);return result;
 }
 export function links(s,id){
   const n=s.notes[id];if(!n)return [];const cached=metadata(n);if(cached.links)return cached.links;const text=revision(s,id)?.text||'';
   const result=[...new Set([...text.matchAll(/\]\(note:([^\s)]+)\)/g)].map(m=>m[1]))];
   if(result.length<=128&&result.reduce((total,value)=>total+value.length,0)<=4096)cached.links=Object.freeze(result.map(detached));return cached.links||result;
 }
-export function backlinks(s,id){return sortedNotes(s,n=>n.status!=='trashed'&&links(s,n.id).includes(id));}
+export function backlinks(s,id){return sortedNotes(s,n=>effectiveStatus(s,n.id)!=='trashed'&&links(s,n.id).includes(id));}

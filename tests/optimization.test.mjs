@@ -7,7 +7,7 @@ const c=(type,payload={})=>({id:crypto.randomUUID(),at:'2026-11-10T12:00:00Z',ty
 const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
 test('optimized transitions preserve every recorded 1.4 state, history graph and no-op sequence',()=>{
  const fixture=JSON.parse(readFileSync(new URL('./fixtures/model-1.4-observations.json',import.meta.url)));let s=emptyState();
- for(const command of fixture.commands){s=transition(s,command);assertInvariants(s);const digest=createHash('sha256').update(JSON.stringify(stable(s))).digest('hex');assert.equal(digest,fixture.checkpoints[command.id],command.id+' '+command.type);}
+ for(const command of fixture.commands){s=transition(s,command);assertInvariants(s);const legacy=structuredClone(s);legacy.schemaVersion=3;for(const n of Object.values(legacy.notes)){assert.equal(n.parentId,null);delete n.parentId;}delete legacy.workspace.subtabs;delete legacy.workspace.expandedNotes;assert.equal(legacy.workspace.sidebarWidth,320);legacy.workspace.sidebarWidth=248;const digest=createHash('sha256').update(JSON.stringify(stable(legacy))).digest('hex');assert.equal(digest,fixture.checkpoints[command.id],command.id+' '+command.type);}
 });
 test('compact replacements match full-text edits including canonical patches, Unicode, line endings and selections',()=>{
  let a=transition(emptyState(),c('NEW',{noteId:'a',text:'alpha😀\nbeta'})),b=a;

@@ -2,11 +2,11 @@
 
 **A little room to think.**
 
-Slate is a desktop notebook for passing thoughts, unfinished ideas, and the notes you want to find again. It combines text-editor tabs with a library sidebar and quiet groups. Write something, close the app, and pick up where you left off.
+Slate is a desktop notebook for passing thoughts, unfinished ideas, and the notes you want to find again. It combines text-editor tabs with nested subnotes, a library sidebar, and groups. Write something, close the app, and pick up where you left off.
 
 Your notes stay on your device. Writing works offline without an account or subscription. Automatic update checks contact GitHub for app releases and never upload note contents.
 
-![Slate desktop with tabs, groups, and a note open](docs/media/slate-desktop.png)
+![Slate desktop with root tabs, nested subnotes, and an expanded sidebar](docs/media/slate-desktop.png)
 
 The Roman tablet beside the name opens once, folds its cover behind, and stays open while four different cursive lines write in a loop. Reduced-motion preferences show a completed still.
 
@@ -38,7 +38,7 @@ Update downloads are public and need no GitHub credentials. The source repositor
 
 ## What it does
 
-- **Two ways to navigate:** draggable tabs across the top and a persistent library in the sidebar.
+- **Notes and subnotes:** root tabs across the top, distinct blue child tabs below the heading, and an expandable sidebar tree. Each subnote has its own text, history, cursor, and remembered tabs. Nest further when useful.
 - **Quiet organization:** groups between New note and Recent notes, plus pins. Archive and Trash open in the workspace while the sidebar keeps its normal navigation.
 - **Automatic saving:** text, open tabs, tab order, cursor, selection, scroll position, appearance, and window geometry return after reopening.
 - **History that survives a restart:** undo, redo, and earlier versions, including abandoned edit branches.
@@ -47,7 +47,13 @@ Update downloads are public and need no GitHub credentials. The source repositor
 - **Portable content:** import text or Markdown, export a note or the library, and open a daily scratchpad.
 - **Local backups:** consistent database snapshots at launch and every five minutes when the library changes; the latest ten automatic backups are kept.
 
-Closing a tab keeps a note with content, a title, or meaningful history in your library. Closing a blank, untitled draft removes it completely from the live library. Quitting the app preserves open blank tabs. Groups are flat, and a note belongs to at most one group. Within the selected sidebar scope, pinned notes appear first in their own section, followed by unpinned Recent notes. The Pinned section is hidden when empty. Use the back/forward button beside the Slate logo to hide or show the sidebar.
+Closing a tab keeps a note with content, a title, or meaningful history in your library. Closing a blank, untitled leaf draft removes it completely from the live library. A parent with children is kept. Quitting the app preserves open blank tabs. Groups are flat; a root and its subnotes share one group. Archiving or trashing a parent includes its branch without overwriting a child's own lifecycle choice. Permanent deletion removes the full selected branch after confirmation. Within the selected sidebar scope, pinned notes appear first in their own section, followed by unpinned Recent notes. The Pinned section is hidden when empty. Use the back/forward button beside the Slate logo to hide or show the sidebar.
+
+Use **New subnote** in the document toolbar or **+** in its blue tab row. **Main note** returns to that parent's body. Sidebar chevrons expand or collapse children without changing the editor. Top tabs remember their selected child when you switch away. Closing a written subtab keeps the note available in the sidebar and search.
+
+Use **Note → Move under note…** to organize an existing note and its children beneath another note, or **Make a top-level note** to promote it. Cycles are rejected. The sidebar defaults to 320px and resizes up to 520px. Search shows ancestor paths; export-all creates ancestor folders.
+
+Version 1.7 backs up older libraries before adding hierarchy fields. Existing note text, history, tabs, views, and appearance are preserved.
 
 ## Run from source
 
@@ -124,16 +130,17 @@ Slate uses Electron, React, Vite, CodeMirror, and Node's built-in SQLite module.
 | `tests/` | Model/storage checks and actual Electron integration tests |
 | `design/` and `scripts/` | Logo artwork, motion definitions, previews, and asset tools |
 
-The [semantic contract](docs/semantics.md), [1.5 optimization contract](docs/changes-1.5.md), [1.6 updater policy](docs/changes-1.6.md), and [update contract](docs/updates.md) define state, transitions, invariants, effects, authority, and assumptions before implementation changes. Text has one authoritative revision history; the editor does not own a separate undo stack.
+The [semantic contract](docs/semantics.md), [1.5 optimization contract](docs/changes-1.5.md), [1.6 updater policy](docs/changes-1.6.md), [1.7 subnote model](docs/changes-1.7.md), and [update contract](docs/updates.md) define state, transitions, invariants, effects, authority, and assumptions before implementation changes. Text has one authoritative revision history; the editor does not own a separate undo stack.
 
 ```sh
 npm test              # Model, invariants, and SQLite durability
 npm run build         # Production renderer
 npm run test:desktop  # Actual Electron interactions; build first
-npm run test:interface:desktop # Font, collections, and automatic updating
+npm run test:interface:desktop # Font, collections, and user-controlled updating
 npm run test:updates:desktop   # Save/backup failure gates
 npm run test:navigation:desktop # Sidebar, search, layout, and blank-draft closing
 npm run test:performance:desktop # Long lists, compact edits, and Linux memory observations
+npm run test:subnotes:desktop # Nested tabs, tree, moving branches, restart and exports
 ```
 
 Desktop tests require a graphical display and `ffmpeg` on PATH. On headless Linux, use `xvfb-run -a npm run test:desktop` with Electron's system libraries installed. Tests create disposable `.test-data` libraries and do not touch the normal library. They cover saving/reopening, crash recovery, storage failure and retry, history, tabs, groups, import/export, and the animated logo.
@@ -158,7 +165,7 @@ npm run package:mac   # macOS ZIP
 
 Output goes to `release/`. Signing and notarization are not configured. The Windows installer and Linux AppImage support in-app updates; the tar archive supports manual replacement.
 
-The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.6.0`.
+The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.7.0`.
 
 For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs or suggest improvements through [Issues](https://github.com/BC-works/slate/issues).
 
@@ -166,4 +173,4 @@ For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CO
 
 [MIT](LICENSE) © 2026 BC-works.
 
-The release operator then runs `npm run publish:downloads -- v1.6.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.
+The release operator then runs `npm run publish:downloads -- v1.7.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.
