@@ -2,6 +2,7 @@ const {Menu} = require('electron');
 
 function showClipboardMenu(window, context) {
   const {isEditable,selectionText,editFlags} = context;
+  if (context.mediaType === 'image' && context.srcURL?.startsWith('blob:')) return;
   if (!isEditable && !selectionText) return;
   const items = [];
   if (isEditable) items.push({role:'cut', enabled:editFlags.canCut});

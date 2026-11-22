@@ -6,7 +6,7 @@ on:
       tag:
         description: Existing version tag to build and publish
         required: true
-        default: v1.8.0
+        default: v1.8.1
 
 permissions:
   contents: read
@@ -67,7 +67,9 @@ jobs:
           xvfb-run -a npm run test:clipboard:desktop
       - name: Package the desktop app
         if: runner.os == 'Windows'
-        run: npm exec -- electron-builder --win --x64 --publish never
+        run: |
+          npm exec -- electron-builder --win --x64 --publish never
+          node scripts/verify-windows-icon.mjs
       - name: Package Linux downloads
         if: runner.os == 'Linux'
         run: |

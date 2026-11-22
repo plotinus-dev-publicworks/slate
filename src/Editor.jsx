@@ -6,6 +6,7 @@ import {markdown} from '@codemirror/lang-markdown';
 import {syntaxHighlighting,defaultHighlightStyle} from '@codemirror/language';
 import {search,SearchQuery,setSearchQuery,findNext,findPrevious,replaceNext,replaceAll} from '@codemirror/search';
 import {activeNoteId,revision} from '../core/model.mjs';
+import {imageLine} from '../core/attachments.mjs';
 import {noteImages,pasteNoteImages} from './NoteImages.js';
 export const Editor=forwardRef(function Editor({state,id,issue,live,canEdit,notify},ref){
   const host=useRef(null),view=useRef(null),props=useRef({state,id,issue,live,canEdit,notify}),remote=useRef(false);
@@ -16,6 +17,19 @@ export const Editor=forwardRef(function Editor({state,id,issue,live,canEdit,noti
     find:(back=false)=>{(back?findPrevious:findNext)(view.current);},
     replace:(all=false)=>{(all?replaceAll:replaceNext)(view.current);},
     insert:text=>{const v=view.current;if(!v)return;v.dispatch(v.state.replaceSelection(text));v.focus();},
+    pasteBelowImage:image=>{
+      const v=view.current;
+      const widget=image.closest('.note-image');
+      if(!v||!image.isConnected||!widget||!v.contentDOM.contains(widget))return false;
+      const {doc}=v.state;
+      const line=doc.lineAt(v.posAtDOM(widget));
+      const reference=Array.from(line.text.matchAll(imageLine))[0];
+      if(reference?.[2]!==image.dataset.slateAttachment)return false;
+      const changes=line.to===doc.length?{from:line.to,insert:'\n'}:undefined;
+      v.dispatch({changes,selection:{anchor:line.to+1},scrollIntoView:true});
+      v.focus();
+      return true;
+    },
     blur:()=>view.current?.contentDOM.blur()
   }),[]);
   useEffect(()=>{

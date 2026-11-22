@@ -10,6 +10,7 @@ export function mountNoteImage(container, id, alt) {
   let url;
   const image = document.createElement('img');
   image.alt = alt || 'Image';
+  image.dataset.slateAttachment = id;
   image.draggable = false;
   image.addEventListener('error', () => { container.textContent = `${image.alt} unavailable`; }, {once:true});
   container.textContent = 'Loading image…';

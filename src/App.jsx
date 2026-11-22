@@ -124,9 +124,32 @@ export default function App(){
   const pos=v?.head||0;let line=1,lastBreak=-1;if(r)for(let at=r.text.indexOf('\n');at>=0&&at<pos;at=r.text.indexOf('\n',at+1)){line++;lastBreak=at;}const column=pos-lastBreak;
 
   const popup=(e,kind,id)=>{e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();setMenu({kind,id,x:Math.min(e.clientX||rect.left,innerWidth-235),y:Math.min(['File','Edit','View','Note','Help'].includes(kind)?rect.bottom+7:e.clientY||rect.bottom+4,innerHeight-360)});};
-  const contextItems=menu?.kind==='note'?[['New subnote',()=>action('newSubnote',menu.id),Plus],['Move under note…',()=>action('reparent',menu.id),FolderPlus],['Rename…',()=>action('rename',menu.id),PenLine],[s.notes[menu.id]?.parentId?'Move parent to group…':'Move to group…',()=>action('move',menu.id),Folder],[s.notes[menu.id]?.parentId?'Pin / unpin parent':'Pin / unpin',()=>action('pin',menu.id),Pin],['Version history',()=>action('history',menu.id),History],['Archive / restore',()=>action('archive',menu.id),Archive],['Move to Trash',()=>action('trash',menu.id),Trash2]]:menu?.kind==='group'?[
+  const showImageMenu=event=>{
+    const image=event.target.closest('img[data-slate-attachment]');
+    if(!image||!image.complete||!image.naturalWidth)return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point={x:event.clientX,y:event.clientY};
+    setMenu({kind:'image',image,point,x:Math.max(0,Math.min(point.x,innerWidth-235)),y:Math.max(0,Math.min(point.y,innerHeight-90))});
+  };
+  const copyImage=async ({image,point})=>{
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    if(document.elementFromPoint(point.x,point.y)!==image)return;
+    try{await window.margin.copyImageAt(point);}catch(error){notify(error.message);}
+  };
+  const pasteBelowImage=async image=>{
+    if(closingRef.current)return;
+    try{
+      if(editor.current?.pasteBelowImage(image))await window.margin.edit('paste');
+    }catch(error){notify(error.message);}
+  };
+  const imageMenu=menu?.kind==='image' ? [
+    ['Copy image',()=>copyImage(menu),Copy],
+    ...(v?.mode==='preview'?[]:[['Paste below',()=>pasteBelowImage(menu.image),CornerDownLeft]]),
+  ] : null;
+  const contextItems=imageMenu ?? (menu?.kind==='note'?[['New subnote',()=>action('newSubnote',menu.id),Plus],['Move under note…',()=>action('reparent',menu.id),FolderPlus],['Rename…',()=>action('rename',menu.id),PenLine],[s.notes[menu.id]?.parentId?'Move parent to group…':'Move to group…',()=>action('move',menu.id),Folder],[s.notes[menu.id]?.parentId?'Pin / unpin parent':'Pin / unpin',()=>action('pin',menu.id),Pin],['Version history',()=>action('history',menu.id),History],['Archive / restore',()=>action('archive',menu.id),Archive],['Move to Trash',()=>action('trash',menu.id),Trash2]]:menu?.kind==='group'?[
     ['New note in group',()=>command('NEW',{groupId:menu.id}),Plus],['Rename group…',()=>setModal({type:'groupRename',id:menu.id}),PenLine],['Delete group…',()=>setModal({type:'groupDelete',id:menu.id}),Trash2]
-  ]:menuDefinitions(menu?.kind,action);
+  ]:menuDefinitions(menu?.kind,action));
   const noteRow=entry=>{
     const note=entry.note,summary=noteSummary(s,note.id),children=childrenOf(s,note.id,{activeOnly:true}),expanded=s.workspace.expandedNotes.includes(note.id);
     return <div key={note.id} className={`note-row tree-note ${active===note.id&&!collection?'selected':''} ${entry.depth?'subnote-item':''}`} style={{'--note-depth':Math.min(entry.depth,8)}} onContextMenu={event=>popup(event,'note',note.id)} draggable={note.parentId===null} onDragStart={event=>{if(note.parentId===null)event.dataTransfer.setData('application/margin-note',note.id);}}>
@@ -160,7 +183,7 @@ export default function App(){
           <div className="document-heading">{n.dailyKey&&<div className="eyebrow">Daily note · {n.dailyKey}</div>}<h1 title="Double-click to rename" onDoubleClick={()=>action('rename')}>{title(s,active)}</h1><div className="document-meta"><span>Edited {dateText(n.lastEditAt)}</span><span className="meta-dot">·</span><span>{words} {words===1?'word':'words'}</span>{refs.length>0&&<><span className="meta-dot">·</span><button onClick={()=>setModal({type:'backlinks',id:active})}><Link2 size={12}/>{refs.length} linked {refs.length===1?'note':'notes'}</button></>}</div></div>
           <Subnotes state={s} id={active} command={command} open={open} closeTabs={closeTabs} newSubnote={id=>action('newSubnote',id)} popup={popup}/>
           <div className="document-divider" role="separator" aria-label="Start of note"/>
-          <div ref={pageBody} className={`document-body ${v?.mode==='preview'?'previewing':''}`}><div className={v?.mode==='preview'?'editor-hidden':'editor-visible'}><Editor key={active} ref={editor} state={s} id={active} issue={editorCommand} live={live} canEdit={()=>!closingRef.current} notify={notify}/></div>{v?.mode==='preview'&&<Markdown text={r.text} onNote={open} notify={notify}/>}</div>
+          <div ref={pageBody} onContextMenu={showImageMenu} className={`document-body ${v?.mode==='preview'?'previewing':''}`}><div className={v?.mode==='preview'?'editor-hidden':'editor-visible'}><Editor key={active} ref={editor} state={s} id={active} issue={editorCommand} live={live} canEdit={()=>!closingRef.current} notify={notify}/></div>{v?.mode==='preview'&&<Markdown text={r.text} onNote={open} notify={notify}/>}</div>
         </>:<div className="empty-workspace"><div className="empty-mark"><Logo/></div><h1>No note open</h1><button className="primary-button" onClick={()=>action('new')}><Plus size={16}/>New note<kbd>{shortcut} N</kbd></button><button className="text-button" onClick={()=>action('daily')}><CalendarDays size={14}/>Open today’s note</button></div>}
         <footer className="statusbar"><span className={`save-status ${status==='error'?'error':''}`} role="status" data-testid="save-status">{status==='saving'?<Loader2 size={12} className="spin"/>:status==='error'?<AlertCircle size={12}/>:<Check size={12}/>}<span>{status==='saving'?'Saving…':status==='error'?'Not saved':'Saved locally'}</span></span>{(!s.prefs.sidebar||s.prefs.focus)&&updates&&['available','downloading','ready','preparing','installing','error'].includes(updates.phase)&&<UpdateActionButton className="update-status" updates={updates} run={runUpdate}/>}{n&&!collection&&<div className="status-right"><span>Ln {line}, Col {column}</span><button onClick={()=>action('preview')}>{v?.mode==='preview'?'Preview':'Markdown'}</button><span>UTF-8</span><IconButton label="Distraction-free mode" onClick={()=>action('focus')}><Focus size={13}/></IconButton></div>}</footer>
       </main>

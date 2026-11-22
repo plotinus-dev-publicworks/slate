@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {_electron:electron} = require('@playwright/test');
+const {_electron:electron,expect} = require('@playwright/test');
 
 const root = path.resolve(__dirname,'..');
 fs.mkdirSync(path.join(root,'.test-data'), {recursive:true});
@@ -27,6 +27,10 @@ async function menuPick(target, role) {
     const window = BrowserWindow.getFocusedWindow();
     item.click({},window,window.webContents);
   },role);
+}
+
+async function expectClipboardImage() {
+  await expect.poll(()=>app.evaluate(({clipboard})=>clipboard.readImage().getSize())).toEqual({width:2,height:1});
 }
 
 async function saved() {
@@ -73,6 +77,15 @@ async function quit() {
     await image.waitFor({state:'detached'});
     await editor.press('Control+Shift+z');
     await image.waitFor();
+    await app.evaluate(({clipboard})=>clipboard.clear());
+    await image.click({button:'right'});
+    await page.getByRole('menuitem',{name:'Copy image',exact:true}).click();
+    await expectClipboardImage();
+    await image.click({button:'right'});
+    await page.getByRole('menuitem',{name:'Paste below',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('.cm-editor .note-image img').length===2);
+    await editor.press('Control+z');
+    await page.waitForFunction(()=>document.querySelectorAll('.cm-editor .note-image img').length===1);
     await editor.press('Control+v');
     await page.waitForFunction(()=>document.querySelectorAll('.cm-editor .note-image img').length===2);
     await editor.press('Control+z');
@@ -82,6 +95,11 @@ async function quit() {
     await page.waitForFunction(()=>document.querySelector('.cm-editor .note-image img')?.naturalWidth===2);
     await page.getByRole('button',{name:'Preview Markdown',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.markdown-preview .note-image img')?.naturalWidth===2);
+    await app.evaluate(({clipboard})=>clipboard.clear());
+    await page.locator('.markdown-preview .note-image img').click({button:'right'});
+    assert.equal(await page.getByRole('menuitem',{name:'Paste below',exact:true}).count(),0);
+    await page.getByRole('menuitem',{name:'Copy image',exact:true}).click();
+    await expectClipboardImage();
     const folder = path.join(data,'export');
     fs.mkdirSync(folder);
     await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});},path.join(folder,'note.md'));
@@ -91,7 +109,7 @@ async function quit() {
     const asset = markdown.match(/\]\((slate-images\/[^)]+)\)/)[1];
     assert.ok(fs.statSync(path.join(folder,asset)).size > 8);
     await quit();
-    console.log('PASS native Copy, Cut, and Paste, with inline image paste, undo/redo, restart, Markdown preview, and export');
+    console.log('PASS text clipboard actions, image Copy and Paste Below, undo/redo, restart, preview, and export');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

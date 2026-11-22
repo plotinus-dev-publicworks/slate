@@ -98,6 +98,13 @@ function registerIPC(){
   ipcMain.handle('show-data',e=>{own(e);return shell.openPath(app.getPath('userData'));});
   ipcMain.handle('external',(e,url)=>{own(e);if(typeof url==='string'&&/^https?:\/\//i.test(url))return shell.openExternal(url);throw new Error('Only web links can open in the browser.');});
   ipcMain.handle('window',(e,action)=>{own(e);if(action==='minimize')win.minimize();else if(action==='maximize'){win.isMaximized()?win.unmaximize():win.maximize();}else if(action==='close')win.close();else if(action==='bounds')return {...win.getNormalBounds(),maximized:win.isMaximized()};});
+  ipcMain.handle('copy-image-at',(event,point)=>{
+    own(event);
+    const {x,y}=point||{};
+    const [width,height]=win.getContentSize();
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=width||y>=height)return;
+    win.webContents.copyImageAt(x,y);
+  });
   ipcMain.handle('edit',(e,action)=>{own(e);if(['cut','copy','paste','selectAll','undo','redo'].includes(action))win.webContents[action]();});
   ipcMain.on('cancel-close',(e,{id,message})=>{own(e);cancelClose(id,String(message||'Your latest changes could not be saved.'));});
   ipcMain.on('finish-close',(e,id)=>{

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('margin',{
   external:url=>ipcRenderer.invoke('external',url),
   window:action=>ipcRenderer.invoke('window',action),
   edit:action=>ipcRenderer.invoke('edit',action),
+  copyImageAt:point=>ipcRenderer.invoke('copy-image-at',point),
   updates:action=>ipcRenderer.invoke('updates',action),
   onUpdate:callback=>{const handler=(_,snapshot)=>callback(snapshot);ipcRenderer.on('update-state',handler);return()=>ipcRenderer.removeListener('update-state',handler);},
   platform:process.platform,
