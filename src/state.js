@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,useCallback} from 'react';
+import {pendingImages} from './NoteImages.js';
 import {transition,freezeRevision} from '../core/model.mjs';
 export function useLibrary(){
   const [state,setState]=useState(null),[status,setStatus]=useState('loading'),[error,setError]=useState(null),[backupError,setBackupError]=useState(null);
@@ -7,17 +8,23 @@ export function useLibrary(){
     if(running.current)return running.current;
     running.current=(async()=>{
       while(queue.current.length&&!failure.current){
-        try{await window.margin.dispatch(queue.current[0]);queue.current.shift();}
+        try{
+          const {command,attachments}=queue.current[0];
+          await window.margin.dispatch(command,attachments);
+          for(const image of attachments)pendingImages.delete(image.id);
+          queue.current.shift();
+        }
         catch(e){failure.current=e;setError(e.message);setStatus('error');break;}
       }
       if(!queue.current.length){setStatus('saved');setError(null);}
     })().finally(()=>{running.current=null;});return running.current;
   },[]);
-  const issue=useCallback((type,payload={})=>{
+  const issue=useCallback((type,payload={},attachments=[])=>{
     if(!live.current)throw new Error('The library is still opening.');
     const c={id:crypto.randomUUID(),type,payload,at:new Date().toISOString()};
     const next=transition(live.current,c);if(next===live.current)return;
-    live.current=next;setState(next);queue.current.push(c);if(!failure.current)setStatus('saving');drain();return c;
+    for(const image of attachments)pendingImages.set(image.id,image);
+    live.current=next;setState(next);queue.current.push({command:c,attachments});if(!failure.current)setStatus('saving');drain();return c;
   },[drain]);
   const flush=useCallback(async()=>{while(queue.current.length){if(failure.current)throw failure.current;await drain();}if(failure.current)throw failure.current;},[drain]);
   const retry=useCallback(async()=>{failure.current=null;setError(null);setStatus('saving');await drain();},[drain]);

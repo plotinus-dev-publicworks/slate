@@ -57,3 +57,7 @@
 .parent-choice-list button{width:100%;height:56px;display:flex;align-items:center;gap:10px;padding:12px;border-radius:5px;font-size:14px;color:var(--secondary)}
 .parent-choice-list button:hover{background:var(--selected);color:var(--text)}
 .parent-choice-list button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.note-image{display:block;max-width:100%;margin:8px 0;color:var(--muted);font:13px/1.5 Inter,'Segoe UI',system-ui,sans-serif;white-space:normal}
+.note-image img{display:block;max-width:100%;max-height:min(55vh,480px);width:auto;height:auto;object-fit:contain;border-radius:4px}
+.cm-editor .note-image{margin-left:var(--note-inset);margin-right:var(--note-inset)}

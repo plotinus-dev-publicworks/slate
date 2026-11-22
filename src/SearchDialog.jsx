@@ -1,3 +1,4 @@
+import {imageText} from '../core/attachments.mjs';
 import React,{useEffect,useLayoutEffect,useId,useRef,useState,useMemo} from 'react';
 import {Search,X,FileText,Archive,Pin} from 'lucide-react';
 import {searchNotes,title,revision,effectiveStatus,effectiveGroupId,notePath} from '../core/model.mjs';
@@ -14,7 +15,7 @@ function snippet(text,query){
 }
 export function SearchDialog({state,command,close,choose}){
   const query=state.workspace.query,rows=useMemo(()=>searchNotes(state,query,'all'),[state.notes,query]),excerpts=useMemo(()=>new Map(),[state.notes,query]);
-  const bodySnippet=note=>{if(excerpts.has(note.id))return excerpts.get(note.id);const text=snippet(revision(state,note.id).text,query);excerpts.set(note.id,text);if(excerpts.size>64)excerpts.delete(excerpts.keys().next().value);return text;};
+  const bodySnippet=note=>{if(excerpts.has(note.id))return excerpts.get(note.id);const text=snippet(imageText(revision(state,note.id).text),query);excerpts.set(note.id,text);if(excerpts.size>64)excerpts.delete(excerpts.keys().next().value);return text;};
   const [selected,setSelected]=useState(null),panel=useRef(null),input=useRef(null),list=useRef(null),previousFocus=useRef(document.activeElement),prefix=useId();
   const active=rows.find(note=>note.id===selected)?.id||rows[0]?.id||null,listId=`${prefix}-results`;
   useEffect(()=>{input.current?.focus();input.current?.select();return()=>{if(previousFocus.current?.isConnected)previousFocus.current.focus();};},[]);

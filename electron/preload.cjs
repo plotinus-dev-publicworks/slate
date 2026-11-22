@@ -1,7 +1,8 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('margin',{
   load:()=>ipcRenderer.invoke('load'),
-  dispatch:c=>ipcRenderer.invoke('dispatch',c),
+  dispatch:(c,attachments)=>ipcRenderer.invoke('dispatch',c,attachments),
+  readImage:id=>ipcRenderer.invoke('read-image',id),
   importFiles:()=>ipcRenderer.invoke('import'),
   exportNote:p=>ipcRenderer.invoke('export',p),
   exportAll:()=>ipcRenderer.invoke('export-all'),

@@ -4,8 +4,9 @@ const fs=require('node:fs');
 const {randomUUID}=require('node:crypto');
 const {UpdateController}=require('../core/update-controller.cjs');
 const {CloseCoordinator}=require('../core/close-coordinator.cjs');
+const {showClipboardMenu}=require('./clipboard.cjs');
 const closeCoordinator=new CloseCoordinator();
-let win,store,model,shortcutAction,updates,allowClose=false,lastBackupSeq=-1,lastBackupError=null,updateCheckStarted=false;
+let win,store,model,attachments,shortcutAction,updates,allowClose=false,lastBackupSeq=-1,lastBackupError=null,updateCheckStarted=false;
 app.setName('Slate');
 // Preserve the existing library location and single-instance identity across the rename.
 app.setPath('userData',process.env.MARGIN_DATA_DIR||path.join(app.getPath('appData'),'Margin'));
@@ -30,7 +31,7 @@ function menu(){
 }
 async function start(){
   ({shortcutAction}=await import('../core/shortcuts.mjs'));
-  model=await import('../core/model.mjs');const {Store}=await import('../core/store.mjs');
+  model=await import('../core/model.mjs');attachments=await import('../core/attachments.mjs');const {Store}=await import('../core/store.mjs');
   store=new Store(path.join(app.getPath('userData'),'library.sqlite'));
   if(!Object.keys(store.state.notes).length&&store.state.seq===0){
     store.dispatch({id:randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{}});
@@ -65,6 +66,9 @@ function createWindow(){
   win.once('ready-to-show',()=>{if(saved.maximized)win.maximize();win.show();});
   if(process.env.MARGIN_DEV_URL)win.loadURL(process.env.MARGIN_DEV_URL);else win.loadFile(path.join(__dirname,'../dist/index.html'));
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  win.webContents.on('context-menu',(_event,context)=>{
+    if(!closeCoordinator.pending)showClipboardMenu(win,context);
+  });
   win.webContents.on('before-input-event',(event,input)=>{
     if(input.type!=='keyDown'||input.isComposing||input.alt||!(process.platform==='darwin'?input.meta:input.control))return;
     const action=shortcutAction(input.key,input.shift);
@@ -84,10 +88,11 @@ function own(event){if(event.sender!==win?.webContents)throw new Error('Unknown 
 function registerIPC(){
   ipcMain.handle('load',e=>{own(e);if(!updateCheckStarted){updateCheckStarted=true;setImmediate(()=>updates.check());}return {state:store.state,dataPath:app.getPath('userData'),backupError:lastBackupError};});
   ipcMain.handle('updates',(e,action)=>{own(e);if(action==='get')return updates.snapshot();if(action==='check')return updates.check();if(action==='download')return updates.download();if(action==='install')return updates.requestInstall();throw new Error('Unknown update action.');});
-  ipcMain.handle('dispatch',(e,c)=>{own(e);if(closeCoordinator.pending?.finished)throw new Error('The workspace is closing.');if(process.env.MARGIN_TRACE)console.error('[margin-command]',c.type,store.state.seq,JSON.stringify({bytes:Buffer.byteLength(JSON.stringify(c)),compact:c.type==='EDIT'&&Array.isArray(c.payload?.changes)}));return store.dispatch(c);});
+  ipcMain.handle('dispatch',(e,c,images)=>{own(e);if(closeCoordinator.pending?.finished)throw new Error('The workspace is closing.');if(process.env.MARGIN_TRACE)console.error('[margin-command]',c.type,store.state.seq,JSON.stringify({bytes:Buffer.byteLength(JSON.stringify(c)),compact:c.type==='EDIT'&&Array.isArray(c.payload?.changes)}));return store.dispatch(c,images);});
+  ipcMain.handle('read-image',(e,id)=>{own(e);return store.readImage(id);});
   ipcMain.handle('import',async e=>{own(e);const result=await dialog.showOpenDialog(win,{title:'Import notes',properties:['openFile','multiSelections'],filters:[{name:'Text & Markdown',extensions:['txt','md','markdown','text']},{name:'All Files',extensions:['*']}]});if(result.canceled)return [];return result.filePaths.map(file=>{const size=fs.statSync(file).size;if(size>10*1024*1024)throw new Error('Notes must be smaller than 10 MB.');return {text:fs.readFileSync(file,'utf8'),title:path.basename(file,path.extname(file))};});});
-  ipcMain.handle('export',async(e,p)=>{own(e);const result=await dialog.showSaveDialog(win,{title:'Export note',defaultPath:safeName(p.title)+'.md',filters:[{name:'Markdown',extensions:['md']},{name:'Plain Text',extensions:['txt']}]});if(result.canceled)return null;atomicWrite(result.filePath,String(p.text));return result.filePath;});
-  ipcMain.handle('export-all',async e=>{own(e);const snapshot=structuredClone(store.state);const result=await dialog.showOpenDialog(win,{title:'Choose a folder for your notes',properties:['openDirectory','createDirectory']});if(result.canceled)return null;const root=path.join(result.filePaths[0],`Slate export ${new Date().toISOString().replace(/[:.]/g,'-')}`);fs.mkdirSync(root,{recursive:true});for(const n of Object.values(snapshot.notes)){const status=model.effectiveStatus(snapshot,n.id);if(status==='trashed')continue;const groupId=model.effectiveGroupId(snapshot,n.id),group=groupId?snapshot.groups[groupId].name:'Ungrouped';const ancestors=model.notePath(snapshot,n.id).slice(0,-1).map(parent=>`${safeName(model.title(snapshot,parent.id))}-${safeName(parent.id)}`);const dir=path.join(root,status==='archived'?'Archive':'Notes',`${safeName(group)}${groupId?' '+safeName(groupId):''}`,...ancestors);fs.mkdirSync(dir,{recursive:true});atomicWrite(path.join(dir,`${safeName(model.title(snapshot,n.id))}-${safeName(n.id)}.md`),model.revision(snapshot,n.id).text);}return root;});
+  ipcMain.handle('export',async(e,p)=>{own(e);const result=await dialog.showSaveDialog(win,{title:'Export note',defaultPath:safeName(p.title)+'.md',filters:[{name:'Markdown',extensions:['md']},{name:'Plain Text',extensions:['txt']}]});if(result.canceled)return null;writeNote(result.filePath,String(p.text));return result.filePath;});
+  ipcMain.handle('export-all',async e=>{own(e);const snapshot=structuredClone(store.state);const result=await dialog.showOpenDialog(win,{title:'Choose a folder for your notes',properties:['openDirectory','createDirectory']});if(result.canceled)return null;const root=path.join(result.filePaths[0],`Slate export ${new Date().toISOString().replace(/[:.]/g,'-')}`);fs.mkdirSync(root,{recursive:true});for(const n of Object.values(snapshot.notes)){const status=model.effectiveStatus(snapshot,n.id);if(status==='trashed')continue;const groupId=model.effectiveGroupId(snapshot,n.id),group=groupId?snapshot.groups[groupId].name:'Ungrouped';const ancestors=model.notePath(snapshot,n.id).slice(0,-1).map(parent=>`${safeName(model.title(snapshot,parent.id))}-${safeName(parent.id)}`);const dir=path.join(root,status==='archived'?'Archive':'Notes',`${safeName(group)}${groupId?' '+safeName(groupId):''}`,...ancestors);fs.mkdirSync(dir,{recursive:true});writeNote(path.join(dir,`${safeName(model.title(snapshot,n.id))}-${safeName(n.id)}.md`),model.revision(snapshot,n.id).text);}return root;});
   ipcMain.handle('backup',e=>{own(e);return backupNow();});
   ipcMain.handle('backups',e=>{own(e);return store.backups();});
   ipcMain.handle('show-data',e=>{own(e);return shell.openPath(app.getPath('userData'));});
@@ -106,6 +111,22 @@ function registerIPC(){
   });
 }
 function safeName(value){return String(value).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/[. ]+$/,'').slice(0,100)||'Untitled';}
+function writeNote(file,text){
+  const dir=path.join(path.dirname(file),'slate-images');
+  const names=new Map();
+  const body=text.replace(attachments.imageReference,(original,alt,id)=>{
+    if(!names.has(id)){
+      const image=store.readImage(id);
+      if(!image)return original;
+      const name=`${id}.${attachments.imageTypes[image.mime]}`;
+      fs.mkdirSync(dir,{recursive:true});
+      atomicWrite(path.join(dir,name),image.bytes);
+      names.set(id,name);
+    }
+    return `![${alt}](slate-images/${names.get(id)})`;
+  });
+  atomicWrite(file,body);
+}
 function atomicWrite(file,text){const temp=file+'.'+randomUUID()+'.tmp';let fd;try{fd=fs.openSync(temp,'wx');fs.writeFileSync(fd,text,'utf8');fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;fs.renameSync(temp,file);}catch(e){if(fd!==undefined)fs.closeSync(fd);try{fs.unlinkSync(temp);}catch{}throw e;}}
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{if(win&&!win.isDestroyed()&&!allowClose){event.preventDefault();win.close();}});

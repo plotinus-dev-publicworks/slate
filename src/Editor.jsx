@@ -5,11 +5,12 @@ import {defaultKeymap,indentWithTab} from '@codemirror/commands';
 import {markdown} from '@codemirror/lang-markdown';
 import {syntaxHighlighting,defaultHighlightStyle} from '@codemirror/language';
 import {search,SearchQuery,setSearchQuery,findNext,findPrevious,replaceNext,replaceAll} from '@codemirror/search';
-import {revision} from '../core/model.mjs';
-export const Editor=forwardRef(function Editor({state,id,issue,live},ref){
-  const host=useRef(null),view=useRef(null),props=useRef({state,id,issue,live}),remote=useRef(false);
+import {activeNoteId,revision} from '../core/model.mjs';
+import {noteImages,pasteNoteImages} from './NoteImages.js';
+export const Editor=forwardRef(function Editor({state,id,issue,live,canEdit,notify},ref){
+  const host=useRef(null),view=useRef(null),props=useRef({state,id,issue,live,canEdit,notify}),remote=useRef(false);
   const compartments=useRef({wrap:new Compartment(),lines:new Compartment()});
-  props.current={state,id,issue,live};
+  props.current={state,id,issue,live,canEdit,notify};
   useImperativeHandle(ref,()=>({
     focus:()=>view.current?.focus(),
     find:(back=false)=>{(back?findPrevious:findNext)(view.current);},
@@ -25,7 +26,7 @@ export const Editor=forwardRef(function Editor({state,id,issue,live},ref){
       p.issue('VIEW',{id,view:{anchor:sel.anchor,head:sel.head,scroll:top.from,scrollOffset:v.scrollDOM.scrollTop-top.top}});
     };
     const v=new EditorView({parent:host.current,state:EditorState.create({doc:r.text,selection:{anchor:saved.anchor,head:saved.head},extensions:[
-      highlightSpecialChars(),drawSelection(),markdown(),syntaxHighlighting(defaultHighlightStyle),search(),
+      highlightSpecialChars(),drawSelection(),noteImages,markdown(),syntaxHighlighting(defaultHighlightStyle),search(),
       keymap.of([indentWithTab,...defaultKeymap]),
       compartments.current.wrap.of(current.state.prefs.wrap?EditorView.lineWrapping:[]),
       compartments.current.lines.of(current.state.prefs.lineNumbers?lineNumbers():[]),
@@ -37,7 +38,17 @@ export const Editor=forwardRef(function Editor({state,id,issue,live},ref){
           const changes=[];update.changes.iterChanges((from,to,_fromB,_toB,insert)=>changes.push({from,to,insert:insert.toString()}));
           p.issue('EDIT',{id,base:p.live.current.notes[id].head,changes,before:{anchor:before.anchor,head:before.head},after:{anchor:after.anchor,head:after.head}});
         }else if(update.selectionSet)saveView(update.view);
-      }),EditorView.domEventHandlers({scroll:(_e,v)=>{saveView(v);}})
+      }),EditorView.domEventHandlers({
+        scroll:(_event,v)=>{saveView(v);},
+        paste:(event,v)=>pasteNoteImages(event,v,()=>{
+          const p=props.current,latest=p.live.current;
+          return view.current===v&&p.canEdit()&&!latest.workspace.collection&&activeNoteId(latest)===id&&latest.workspace.views[id]?.mode!=='preview';
+        },message=>props.current.notify(message),(change,position,attachments)=>{
+          const p=props.current,before=v.state.selection.main;
+          const after={anchor:position,head:position};
+          p.issue('EDIT',{id,base:p.live.current.notes[id].head,changes:[change],before:{anchor:before.anchor,head:before.head},after},attachments);
+        })
+      })
     ]})});view.current=v;
     const frame=requestAnimationFrame(()=>{remote.current=true;const block=v.lineBlockAt(saved.scroll||0);v.scrollDOM.scrollTop=block.top+(saved.scrollOffset||0);remote.current=false;});
     return()=>{cancelAnimationFrame(frame);view.current=null;v.destroy();};

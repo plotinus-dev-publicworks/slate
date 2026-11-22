@@ -4,6 +4,8 @@ import {marked} from 'marked';
 import DOMPurify from 'dompurify';
 import {useLibrary} from './state.js';
 import {Editor} from './Editor.jsx';
+import {mountNoteImage} from './NoteImages.js';
+import {validImageId} from '../core/attachments.mjs';
 import {Collection} from './Collection.jsx';
 import {Subnotes} from './Subnotes.jsx';
 import {usePageTurn} from './usePageTurn.jsx';
@@ -28,6 +30,10 @@ export default function App(){
   const editor=useRef(null),actions=useRef(null),noticeTimer=useRef(null),closingRef=useRef(false),frozen=useRef(false);
   const notify=message=>{setNotice(message);clearTimeout(noticeTimer.current);noticeTimer.current=setTimeout(()=>setNotice(null),5500);};
   const command=(type,payload)=>{if(frozen.current)return;try{return issue(type,payload);}catch(e){notify(e.message);}};
+  const editorCommand=(type,payload,attachments)=>{
+    if(attachments?.length)return issue(type,payload,attachments);
+    return command(type,payload);
+  };
   const open=id=>{if(effectiveStatus(live.current,id)==='trashed'){setModal({type:'trashPreview',id});return;}command('OPEN',{id});};
   const scope=value=>command('SIDEBAR',{scope:value});
   const runUpdate=kind=>window.margin.updates(kind).catch(error=>notify(error.message));
@@ -154,7 +160,7 @@ export default function App(){
           <div className="document-heading">{n.dailyKey&&<div className="eyebrow">Daily note · {n.dailyKey}</div>}<h1 title="Double-click to rename" onDoubleClick={()=>action('rename')}>{title(s,active)}</h1><div className="document-meta"><span>Edited {dateText(n.lastEditAt)}</span><span className="meta-dot">·</span><span>{words} {words===1?'word':'words'}</span>{refs.length>0&&<><span className="meta-dot">·</span><button onClick={()=>setModal({type:'backlinks',id:active})}><Link2 size={12}/>{refs.length} linked {refs.length===1?'note':'notes'}</button></>}</div></div>
           <Subnotes state={s} id={active} command={command} open={open} closeTabs={closeTabs} newSubnote={id=>action('newSubnote',id)} popup={popup}/>
           <div className="document-divider" role="separator" aria-label="Start of note"/>
-          <div ref={pageBody} className={`document-body ${v?.mode==='preview'?'previewing':''}`}><div className={v?.mode==='preview'?'editor-hidden':'editor-visible'}><Editor key={active} ref={editor} state={s} id={active} issue={command} live={live}/></div>{v?.mode==='preview'&&<Markdown text={r.text} onNote={open} notify={notify}/>}</div>
+          <div ref={pageBody} className={`document-body ${v?.mode==='preview'?'previewing':''}`}><div className={v?.mode==='preview'?'editor-hidden':'editor-visible'}><Editor key={active} ref={editor} state={s} id={active} issue={editorCommand} live={live} canEdit={()=>!closingRef.current} notify={notify}/></div>{v?.mode==='preview'&&<Markdown text={r.text} onNote={open} notify={notify}/>}</div>
         </>:<div className="empty-workspace"><div className="empty-mark"><Logo/></div><h1>No note open</h1><button className="primary-button" onClick={()=>action('new')}><Plus size={16}/>New note<kbd>{shortcut} N</kbd></button><button className="text-button" onClick={()=>action('daily')}><CalendarDays size={14}/>Open today’s note</button></div>}
         <footer className="statusbar"><span className={`save-status ${status==='error'?'error':''}`} role="status" data-testid="save-status">{status==='saving'?<Loader2 size={12} className="spin"/>:status==='error'?<AlertCircle size={12}/>:<Check size={12}/>}<span>{status==='saving'?'Saving…':status==='error'?'Not saved':'Saved locally'}</span></span>{(!s.prefs.sidebar||s.prefs.focus)&&updates&&['available','downloading','ready','preparing','installing','error'].includes(updates.phase)&&<UpdateActionButton className="update-status" updates={updates} run={runUpdate}/>}{n&&!collection&&<div className="status-right"><span>Ln {line}, Col {column}</span><button onClick={()=>action('preview')}>{v?.mode==='preview'?'Preview':'Markdown'}</button><span>UTF-8</span><IconButton label="Distraction-free mode" onClick={()=>action('focus')}><Focus size={13}/></IconButton></div>}</footer>
       </main>
@@ -176,8 +182,27 @@ function menuDefinitions(kind,action){
 }
 
 function Markdown({text,onNote,notify}){
-  const html=DOMPurify.sanitize(marked.parse(text,{breaks:true}),{FORBID_TAGS:['img','iframe','object','style','input'],ALLOWED_URI_REGEXP:/^(?:(?:https?|mailto|note):|[#/])/i});
-  return <article className="markdown-preview" onClick={e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();const href=a.getAttribute('href')||'';if(href.startsWith('note:'))onNote(href.slice(5));else if(/^https?:/.test(href))window.margin.external(href).catch(e=>notify(e.message));}} dangerouslySetInnerHTML={{__html:html}}/>;
+  const preview=useRef(null);
+  const renderer=useMemo(()=>{
+    const markdownRenderer=new marked.Renderer();
+    markdownRenderer.image=({href,text:alt})=>{
+      const id=href.startsWith('slate-image:')?href.slice('slate-image:'.length):null;
+      if(!validImageId(id))return '';
+      const safeAlt=alt.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+      return `<span class="note-image" data-slate-image="${id}" data-image-alt="${safeAlt}">Image</span>`;
+    };
+    return markdownRenderer;
+  },[]);
+  const html=useMemo(()=>DOMPurify.sanitize(marked.parse(text,{breaks:true,renderer}),{FORBID_TAGS:['img','iframe','object','style','input'],ALLOWED_URI_REGEXP:/^(?:(?:https?|mailto|note):|[#/])/i}),[text,renderer]);
+  useEffect(()=>{
+    const dispose=[];
+    for(const element of preview.current.querySelectorAll('[data-slate-image]')){
+      const id=element.dataset.slateImage;
+      if(validImageId(id))dispose.push(mountNoteImage(element,id,element.dataset.imageAlt));
+    }
+    return ()=>dispose.forEach(cleanup=>cleanup());
+  },[html]);
+  return <article ref={preview} className="markdown-preview" onClick={e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();const href=a.getAttribute('href')||'';if(href.startsWith('note:'))onNote(href.slice(5));else if(/^https?:/.test(href))window.margin.external(href).catch(e=>notify(e.message));}} dangerouslySetInnerHTML={{__html:html}}/>;
 }
 
 function Dialog({modal:m,state:s,command,close,action,editor,open,notify,updates}){

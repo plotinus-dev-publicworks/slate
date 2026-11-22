@@ -1,3 +1,4 @@
+import {imageText} from './attachments.mjs';
 // Semantic state and transitions. No clocks, I/O, random IDs, or editor-owned history.
 import {TextCache} from './text-cache.mjs';
 import {hierarchy,clearHierarchyCache,inheritCreation,rootNoteId,effectiveStatus,effectiveGroupId,notePath,descendantIds,subnoteTabs,activeNoteId} from './hierarchy.mjs';
@@ -67,13 +68,13 @@ const metadata=n=>{let value=metadataCache.get(n);if(!value){value={};metadataCa
 export const title = (s,id) => {
   const n=s.notes[id];if(!n)return 'Untitled';const cached=metadata(n);if(cached.title!==undefined)return cached.title;
   const r=revision(s,id);let first='';if(!r.title){let start=0;while(start<=r.text.length){const end=r.text.indexOf('\n',start),line=r.text.slice(start,end<0?undefined:end);if(line.trim()){first=line.replace(/^#{1,6}\s+/,'').trim();break;}if(end<0)break;start=end+1;}}
-  const result=r.title||first||(n.dailyKey?`Daily note · ${n.dailyKey}`:'Untitled');if(result.length<=1024)cached.title=detached(result);return result;
+  const result=r.title||imageText(first)||(n.dailyKey?`Daily note · ${n.dailyKey}`:'Untitled');if(result.length<=1024)cached.title=detached(result);return result;
 };
 export function noteSummary(s,id){
   const n=s.notes[id];if(!n)return '';const cached=metadata(n);if(cached.summary!==undefined)return cached.summary;
   const text=revision(s,id).text;let result='',start=0;
   while(start<=text.length){const end=text.indexOf('\n',start),line=text.slice(start,end<0?undefined:end);if(line.trim()&&!line.trim().startsWith('#')){result=line.replace(/^[-•]\s*/,'');break;}if(end<0)break;start=end+1;}
-  return cached.summary=detached(result.length>240?result.slice(0,240)+'…':result);
+  result=imageText(result);return cached.summary=detached(result.length>240?result.slice(0,240)+'…':result);
 }
 export const sortedNotes=(s,filter=()=>true)=>{
   let ordered=orderCache.get(s.notes);if(!ordered){ordered=Object.values(s.notes).sort((a,b)=>b.lastEditSeq-a.lastEditSeq||a.id.localeCompare(b.id));orderCache.set(s.notes,ordered);}return ordered.filter(filter);
@@ -256,7 +257,7 @@ export function searchNotes(s,query,scope='all'){
   return sortedNotes(s,n=>{
     const status=effectiveStatus(s,n.id);if(scope==='trash'?status!=='trashed':scope==='archive'?status!=='archived':scope==='all'?status==='trashed':status!=='active')return false;
     if(scope==='pinned'&&!n.pinned || groupId&&effectiveGroupId(s,n.id)!==groupId)return false;
-    return !q || `${title(s,n.id)}\n${revision(s,n.id).text}`.toLocaleLowerCase().includes(q);
+    return !q || `${title(s,n.id)}\n${imageText(revision(s,n.id).text)}`.toLocaleLowerCase().includes(q);
   });
 }
 export function sidebarSections(s){
