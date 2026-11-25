@@ -38,7 +38,7 @@ Update downloads are public and need no GitHub credentials. The source repositor
 
 ## What it does
 
-- **Notes and subnotes:** root tabs across the top, theme-matched page tabs below the heading, and an expandable sidebar tree. Each subnote has its own text, history, cursor, and remembered tabs. Nest further when useful.
+- **Notes and subnotes:** root tabs across the top, a matching subnote bar directly underneath, and an expandable sidebar tree. Each subnote has its own text, history, cursor, and remembered tabs. Nest further when useful.
 - **Quiet organization:** groups between New note and Recent notes, plus pins. Archive and Trash open in the workspace while the sidebar keeps its normal navigation.
 - **Automatic saving:** text, open tabs, tab order, cursor, selection, scroll position, appearance, and window geometry return after reopening.
 - **History that survives a restart:** undo, redo, and earlier versions, including abandoned edit branches.
@@ -50,7 +50,7 @@ Update downloads are public and need no GitHub credentials. The source repositor
 
 Closing a tab keeps a note with content, a title, or meaningful history in your library. Closing a blank, untitled leaf draft removes it completely from the live library. A parent with children is kept. Quitting the app preserves open blank tabs. Groups are flat; a root and its subnotes share one group. Archiving or trashing a parent includes its branch without overwriting a child's own lifecycle choice. Permanent deletion removes the full selected branch after confirmation. Within the selected sidebar scope, pinned notes appear first in their own section, followed by unpinned Recent notes. The Pinned section is hidden when empty. Use the back/forward button beside the Slate logo to hide or show the sidebar.
 
-Use **New subnote** in the document toolbar or **+** in its page tab row. **Main note** returns to that parent's body. Sidebar chevrons expand or collapse children without changing the editor. Top tabs remember their selected child when you switch away. Closing a written subtab keeps the note available in the sidebar and search.
+Use **New subnote** in the document toolbar or **+** in its page tab row. **Main note** returns to that parent's body. Use the arrow next to a subnote to browse its own subnotes. Sidebar chevrons expand or collapse children without changing the editor. Top tabs remember their selected child when you switch away. Closing a written subtab keeps the note available in the sidebar and search.
 
 Use **Note → Move under note…** to organize an existing note and its children beneath another note, or **Make a top-level note** to promote it. Cycles are rejected. The sidebar defaults to 320px and resizes up to 520px. Search shows ancestor paths; export-all creates ancestor folders.
 

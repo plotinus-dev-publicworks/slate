@@ -14,10 +14,27 @@ const subTabs=name=>page.getByRole('tablist',{name:`Subnotes of ${name}`,exact:t
 (async()=>{try{
  const {revision}=await import('../core/model.mjs');
  await launch();await text('Project notes\n\nThe overview stays here.');const parent=(await state()).workspace.active;
+ assert.equal(await page.getByRole('region',{name:'Subnote navigation'}).count(),0,'roots without subnotes should not show a bar');
  await page.getByRole('button',{name:'New subnote',exact:true}).click();await text('Ideas\n\nA few ideas for the project.');let s=await state();const child=s.workspace.subtabs[parent].active;assert.equal(s.notes[child].parentId,parent);assert.equal(await rootTabs().getByRole('tab').count(),1);
  await page.getByRole('button',{name:'New subnote in Project notes',exact:true}).click();await text('Research\n\nSources and references.');s=await state();const research=s.workspace.subtabs[parent].active;
- assert.equal(await subTabs('Project notes').getByRole('tab').count(),3);const geometry=await page.evaluate(()=>{const h=document.querySelector('.document-heading').getBoundingClientRect(),row=document.querySelector('.subnote-stack'),r=row.getBoundingClientRect(),line=document.querySelector('.document-divider').getBoundingClientRect();return {headerBottom:h.bottom,rowTop:r.top,rowBottom:r.bottom,dividerTop:line.top,border:getComputedStyle(row).borderTopWidth,child:getComputedStyle(document.querySelector('.subnote-tab.active')).borderRadius,root:getComputedStyle(document.querySelector('.tabstrip .tab.active')).borderRadius,sidebar:document.querySelector('.sidebar').getBoundingClientRect().width};});
- assert.ok(geometry.rowTop>=geometry.headerBottom-1&&geometry.dividerTop>=geometry.rowBottom);assert.equal(geometry.border,'1px');assert.notEqual(geometry.child,geometry.root);assert.ok(geometry.sidebar>=320);
+ assert.equal(await subTabs('Project notes').getByRole('tab').count(),3);
+ const geometry=await page.evaluate(()=>{
+   const root=document.querySelector('.tabstrip .tab.active'),row=document.querySelector('.subnote-stack');
+   const connector=getComputedStyle(root,'::after');
+   return {
+     gap:row.getBoundingClientRect().top-root.getBoundingClientRect().bottom,
+     rowBottom:row.getBoundingClientRect().bottom,
+     toolbarTop:document.querySelector('.document-toolbar').getBoundingClientRect().top,
+     border:getComputedStyle(row).borderTopWidth,
+     connectorHeight:parseFloat(connector.height),connectorWidth:connector.width,
+     connectorColor:connector.backgroundColor,edgeColor:getComputedStyle(row).borderTopColor,
+     childRadius:getComputedStyle(document.querySelector('.subnote-tab.active')).borderRadius,
+     rootRadius:getComputedStyle(root).borderRadius
+   };
+ });
+ assert.equal(geometry.rowBottom,geometry.toolbarTop);assert.equal(geometry.gap,geometry.connectorHeight);
+ assert.equal(geometry.border,'2px');assert.equal(geometry.connectorWidth,'3px');assert.equal(geometry.connectorColor,geometry.edgeColor);
+ assert.notEqual(geometry.childRadius,geometry.rootRadius);
  const palette=[];
  for(const [choice,resolved,scheme] of [['Paper','paper','light'],['Midnight','dark','dark'],['Forest','forest','dark'],['System','dark','dark'],['System','paper','light']]){
   await page.emulateMedia({colorScheme:scheme,reducedMotion:'no-preference'});const turns=await page.evaluate(()=>pageTurns.length);await page.getByRole('button',{name:'Appearance and settings',exact:true}).click();await page.getByRole('button',{name:choice,exact:true}).click();await page.getByRole('button',{name:'Close dialog',exact:true}).click();await page.locator(`.app.theme-${resolved}`).waitFor();
@@ -35,8 +52,28 @@ const subTabs=name=>page.getByRole('tablist',{name:`Subnotes of ${name}`,exact:t
  await main.click();await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>pageTurns.at(-1).animation.playState==='idle');assert.equal(await page.evaluate(()=>pageTurns.at(-1).animation.playState),'idle','enabling reduced motion stops a running turn');const count=await page.evaluate(()=>pageTurns.length);await ideasTab.click();await researchTab.click();assert.equal(await page.evaluate(()=>pageTurns.length),count);assert.equal(await page.locator('.subnote-tab.active').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
  await page.emulateMedia({reducedMotion:'no-preference'});await page.evaluate(()=>{holdPageTurns=false;});console.log('PASS all theme palettes, contrast and system appearance; page turns are cancellable, input-safe and reduced-motion aware');
  await subTabs('Project notes').getByRole('tab',{name:'Project notes — main note',exact:true}).click();await heading('Project notes').waitFor();assert.match(await page.getByTestId('note-editor').innerText(),/overview stays/);
- await subTabs('Project notes').getByRole('tab').filter({hasText:'Ideas'}).click();await heading('Ideas').waitFor();await page.getByRole('button',{name:'New subnote',exact:true}).click();await text('Sketches\n\nA nested detail.');s=await state();const grandchild=s.workspace.subtabs[child].active;assert.equal(s.notes[grandchild].parentId,child);assert.equal(await page.locator('.subnote-row').count(),2);
- await page.getByRole('button',{name:'New note',exact:true}).click();await text('Loose thought\n\nThis can be organized later.');const loose=(await state()).workspace.active;
+ await subTabs('Project notes').getByRole('tab').filter({hasText:'Ideas'}).click();await heading('Ideas').waitFor();await page.getByRole('button',{name:'New subnote',exact:true}).click();await text('Sketches\n\nA nested detail.');s=await state();const grandchild=s.workspace.subtabs[child].active;assert.equal(s.notes[grandchild].parentId,child);
+ assert.equal(await page.locator('.subnote-stack').count(),1);
+ await subTabs('Project notes').getByRole('tab').filter({hasText:'Ideas'}).click();await heading('Ideas').waitFor();
+ const branch=page.getByRole('button',{name:'Show subnotes of Ideas',exact:true});
+ await branch.click();
+ const peek=subTabs('Ideas').getByRole('tab').filter({hasText:'Sketches'});await peek.waitFor();
+ const anchorBox=await branch.boundingBox(),popupBox=await page.locator('.subnote-branch:popover-open').boundingBox();
+ assert.ok(popupBox.y>=anchorBox.y+anchorBox.height,'nested popup should open below its trigger');
+ assert.ok(popupBox.x+popupBox.width<=await page.evaluate(()=>innerWidth),'nested popup should fit the window');
+ await page.keyboard.press('Escape');await peek.waitFor({state:'hidden'});
+ await branch.click();await peek.click();await heading('Sketches').waitFor();
+ await peek.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'New subnote',exact:true}).click();await heading('Untitled').waitFor();
+ const deepDraft=(await state()).workspace.subtabs[grandchild].active;
+ await branch.click();await page.getByRole('button',{name:'Show subnotes of Sketches',exact:true}).click();
+ await subTabs('Sketches').getByRole('button',{name:'Close subnote Untitled',exact:true}).click();
+ await subTabs('Sketches').getByRole('button',{name:'Close subnote Untitled',exact:true}).waitFor({state:'detached'});
+ assert.equal((await state()).notes[deepDraft],undefined);
+ await page.getByRole('button',{name:'Back to Ideas',exact:true}).click();await peek.waitFor();
+ await page.keyboard.press('Escape');await peek.waitFor({state:'hidden'});
+ await heading('Sketches').waitFor();
+ await page.getByRole('button',{name:'New note',exact:true}).click();await text('Loose thought\n\nThis can be organized later.');const loose=(await state()).workspace.active;assert.equal(await page.locator('.subnote-stack').count(),0);
  const beforeRootSwitch=await page.evaluate(()=>pageTurns.length);await rootTabs().getByRole('tab').filter({hasText:'Project notes'}).click();await heading('Sketches').waitFor();assert.equal(await page.evaluate(()=>pageTurns.length),beforeRootSwitch,'unrelated root tabs should switch immediately');assert.match(await page.locator('.breadcrumb').innerText(),/Project notes.*Ideas/s);
  await page.getByRole('button',{name:'Collapse subnotes for Project notes',exact:true}).click();assert.equal(await page.locator('.sidebar .subnote-item').count(),0);assert.equal(await heading('Sketches').count(),1);
  await page.getByRole('button',{name:'Expand subnotes for Project notes',exact:true}).click();assert.equal(await page.locator('.sidebar .subnote-item').count(),3);
@@ -44,6 +81,10 @@ const subTabs=name=>page.getByRole('tablist',{name:`Subnotes of ${name}`,exact:t
  await page.getByTestId('note-editor').press('Control+End');await page.keyboard.insertText(' Edited.');await saved();await page.keyboard.press('Control+z');await saved();assert.equal(revision(await state(),grandchild).text,'Sketches\n\nA nested detail.');assert.equal(revision(await state(),parent).text,'Project notes\n\nThe overview stays here.');
  const before=await state();await quit();await launch();await heading('Sketches').waitFor();s=await state();assert.deepEqual(s.workspace.subtabs,before.workspace.subtabs);assert.deepEqual(s.workspace.expandedNotes,before.workspace.expandedNotes);assert.deepEqual(s.workspace.tabs,before.workspace.tabs);assert.equal(await page.locator('.sidebar .subnote-item').count(),3);console.log('PASS theme-matched page subtabs, nested sidebar, independent documents and persistent child selection/expansion');
  await page.locator('.sidebar .note-row-main').filter({hasText:'Research'}).click();await heading('Research').waitFor();await page.getByRole('button',{name:'Close subnote Research',exact:true}).click();await page.getByRole('button',{name:'Close subnote Research',exact:true}).waitFor({state:'detached'});assert.equal((await state()).notes[research].parentId,parent);assert.equal(await subTabs('Project notes').getByRole('tab').filter({hasText:'Research'}).count(),0);
+ await page.getByRole('button',{name:'Show all subnotes of Project notes',exact:true}).click();
+ await page.locator('.subnote-branch:popover-open').getByRole('tab').filter({hasText:'Research'}).click();
+ await heading('Research').waitFor();await page.getByRole('button',{name:'Close subnote Research',exact:true}).click();
+ await page.getByRole('button',{name:'Close subnote Research',exact:true}).waitFor({state:'detached'});
  await page.locator('.sidebar .note-row-main').filter({hasText:'Research'}).click();await heading('Research').waitFor();assert.equal(await subTabs('Project notes').getByRole('tab').filter({hasText:'Research'}).count(),1);
  await page.getByRole('button',{name:'New subnote in Project notes',exact:true}).click();await heading('Untitled').waitFor();s=await state();const blank=s.workspace.subtabs[parent].active;await page.getByRole('button',{name:'Close subnote Untitled',exact:true}).click();await page.getByRole('button',{name:'Close subnote Untitled',exact:true}).waitFor({state:'detached'});assert.equal((await state()).notes[blank],undefined);
  await rootTabs().getByRole('tab').filter({hasText:'Loose thought'}).click();await menu('Note','Move under note…');await page.getByRole('textbox',{name:'Find parent note',exact:true}).fill('Project notes');await page.getByRole('dialog',{name:'Move under note',exact:true}).getByRole('button',{name:'Project notes',exact:true}).click();await heading('Loose thought').waitFor();s=await state();assert.equal(s.notes[loose].parentId,parent);assert.equal(s.workspace.tabs.includes(loose),false);assert.equal(s.workspace.active,parent);
