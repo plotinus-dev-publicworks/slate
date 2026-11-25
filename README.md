@@ -63,7 +63,7 @@ Version 1.7 backs up older libraries before adding hierarchy fields. Existing no
 Install [Node.js](https://nodejs.org/) **24 or newer**, then:
 
 ```sh
-git clone https://github.com/BC-works/slate.git
+git clone https://github.com/plotinus-dev-publicworks/slate.git
 cd slate
 npm ci
 npm start
@@ -171,10 +171,12 @@ Output goes to `release/`. Signing and notarization are not configured. The Wind
 
 The **Build release** GitHub Actions workflow can build an existing version tag on native Linux and Windows runners. It runs model tests on both platforms and desktop/update integration tests on Linux, then stages a private release with installers, update manifests, source, and checksums. Run it manually from Actions and supply a tag matching the package version, such as `v1.8.0`.
 
-For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs or suggest improvements through [Issues](https://github.com/BC-works/slate/issues).
+For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs or suggest improvements through [Issues](https://github.com/plotinus-dev-publicworks/slate/issues).
 
 ## License
 
 [MIT](LICENSE) © 2026 BC-works.
 
-The release operator then runs `npm run publish:downloads -- v1.8.0` using its existing GitHub CLI connection. This transfers only approved binary artifacts and manifests to the separate public `BC-works/slate-downloads` workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.
+Run `npm run publish:downloads -- --check` with the release operator’s GitHub CLI connection to check access to both repositories and confirm the public publishing workflow is active. After the private build has published its assets, run `npm run publish:downloads -- <version-tag>` with the same connection. The script resolves both repositories by their permanent GitHub IDs and transfers only approved binary artifacts and manifests to the public downloads workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.
+
+When the public downloads repository transfers, keep the original GitHub repo address available as a redirect. Run **Verify published update** after the move. It installs the latest public release from the original Slate 1.7.1 Linux AppImage, which still contacts the old owner. Repeat the upgrade with an existing Windows installation. Once both upgrade paths work, update `build.publish.owner` in `package.json` and the manual download link in `core/update-controller.cjs` for future builds.

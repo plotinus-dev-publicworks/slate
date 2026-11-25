@@ -17,23 +17,30 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
       - name: Prepare desktop runtime
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb ffmpeg libgtk-3-0 libnss3 libgbm1 libasound2t64
-      - name: Build an older-version test installation
-        run: npm exec -- electron-builder --linux AppImage --x64 --config.extraMetadata.version=1.1.99 --config.directories.output=release/verification --publish never
-      - name: Read the public release identity
+      - name: Fetch the original pre-transfer installer and current release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          DOWNLOADS_REPOSITORY_ID: '1452939906'
+          OLD_APPIMAGE: Slate-1.7.1-x86_64.AppImage
+          OLD_APPIMAGE_SHA256: fc0fcedf416b4e1cee437e66e51181689356cae35ac6180e97d34d64d6056a10
         run: |
-          mkdir -p test-results
-          gh api repos/BC-works/slate-downloads/releases/latest > test-results/expected-public-update.json
+          mkdir -p test-results release/verification
+          gh api "repositories/$DOWNLOADS_REPOSITORY_ID/releases/latest" > test-results/expected-public-update.json
+          old_url=$(gh api "repositories/$DOWNLOADS_REPOSITORY_ID/releases/tags/v1.7.1" \
+            --jq '.assets[] | select(.name == env.OLD_APPIMAGE and .digest == ("sha256:" + env.OLD_APPIMAGE_SHA256)) | .browser_download_url')
+          test -n "$old_url"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --output "release/verification/$OLD_APPIMAGE" "$old_url"
+          printf '%s  %s\n' "$OLD_APPIMAGE_SHA256" "release/verification/$OLD_APPIMAGE" | sha256sum --check
       - name: Verify actual download and installation
         shell: bash
         env:
-          SLATE_OLD_APPIMAGE: ${{ github.workspace }}/release/verification/Slate-1.1.99-x86_64.AppImage
+          SLATE_OLD_APPIMAGE: ${{ github.workspace }}/release/verification/Slate-1.7.1-x86_64.AppImage
         run: xvfb-run -a node tests/released-update.cjs 2>&1 | tee test-results/released-update.log
       - name: Preserve verification evidence
         if: always()

@@ -105,10 +105,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BC-works/slate.git"
+    "url": "git+https://github.com/plotinus-dev-publicworks/slate.git"
   },
-  "homepage": "https://github.com/BC-works/slate#readme",
+  "homepage": "https://github.com/plotinus-dev-publicworks/slate#readme",
   "bugs": {
-    "url": "https://github.com/BC-works/slate/issues"
+    "url": "https://github.com/plotinus-dev-publicworks/slate/issues"
   }
 }
