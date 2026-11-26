@@ -43,11 +43,11 @@ async function verifyInstalledUpdater() {
     const context = browser.contexts()[0];
     const page = context.pages()[0] || await context.waitForEvent('page', { timeout: 30000 });
     await page.getByTestId('note-editor').waitFor({ timeout: 30000 });
-    const outcome = await page.waitForFunction(async () => {
-      const update = await window.margin.updates('get');
-      return ['current', 'available', 'error', 'unsupported'].includes(update.phase) ? update : null;
-    }, null, { timeout: 45000 });
-    const update = await outcome.jsonValue();
+    const update = await Promise.race([
+      page.evaluate(() => window.margin.updates('check')),
+      pause(45000, null, { ref: false })
+    ]);
+    assert.ok(update, 'The installed Windows update check timed out.');
     assert.equal(update.currentVersion, version);
     assert.equal(update.phase, 'current', JSON.stringify(update));
     console.log(`Slate ${version} checked the live update feed from a fresh Windows installation.`);
