@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('margin',{
   backup:()=>ipcRenderer.invoke('backup'),
   backups:()=>ipcRenderer.invoke('backups'),
   showData:()=>ipcRenderer.invoke('show-data'),
+  changeLibrary:mode=>ipcRenderer.invoke('change-library',mode),
   external:url=>ipcRenderer.invoke('external',url),
   window:action=>ipcRenderer.invoke('window',action),
   edit:action=>ipcRenderer.invoke('edit',action),

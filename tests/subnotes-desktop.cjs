@@ -74,7 +74,7 @@ const subTabs=name=>page.getByRole('tablist',{name:`Subnotes of ${name}`,exact:t
  await page.keyboard.press('Escape');await peek.waitFor({state:'hidden'});
  await heading('Sketches').waitFor();
  await page.getByRole('button',{name:'New note',exact:true}).click();await text('Loose thought\n\nThis can be organized later.');const loose=(await state()).workspace.active;assert.equal(await page.locator('.subnote-stack').count(),0);
- const beforeRootSwitch=await page.evaluate(()=>pageTurns.length);await rootTabs().getByRole('tab').filter({hasText:'Project notes'}).click();await heading('Sketches').waitFor();assert.equal(await page.evaluate(()=>pageTurns.length),beforeRootSwitch,'unrelated root tabs should switch immediately');assert.match(await page.locator('.breadcrumb').innerText(),/Project notes.*Ideas/s);
+ const beforeRootSwitch=await page.evaluate(()=>pageTurns.length);await rootTabs().getByRole('tab').filter({hasText:'Project notes'}).click();await heading('Sketches').waitFor();assert.equal(await page.evaluate(()=>pageTurns.length),beforeRootSwitch,'unrelated root tabs should switch immediately');assert.equal(await page.locator('.breadcrumb').count(),0);
  await page.getByRole('button',{name:'Collapse subnotes for Project notes',exact:true}).click();assert.equal(await page.locator('.sidebar .subnote-item').count(),0);assert.equal(await heading('Sketches').count(),1);
  await page.getByRole('button',{name:'Expand subnotes for Project notes',exact:true}).click();assert.equal(await page.locator('.sidebar .subnote-item').count(),3);
  await page.screenshot({path:path.join(root,'test-results','slate-1.7-subnotes.png')});

@@ -6,15 +6,16 @@ const {UpdateController}=require('../core/update-controller.cjs');
 const {CloseCoordinator}=require('../core/close-coordinator.cjs');
 const {showClipboardMenu}=require('./clipboard.cjs');
 const closeCoordinator=new CloseCoordinator();
-let win,store,model,attachments,shortcutAction,updates,allowClose=false,lastBackupSeq=-1,lastBackupError=null,updateCheckStarted=false;
+let win,store,model,attachments,library,shortcutAction,updates,allowClose=false,choosingLibrary=false,lastBackupSeq=-1,lastBackupError=null,updateCheckStarted=false;
 app.setName('Slate');
-// Preserve the existing library location and single-instance identity across the rename.
-app.setPath('userData',process.env.MARGIN_DATA_DIR||path.join(app.getPath('appData'),'Margin'));
+// Keep the app profile and instance lock independent of the chosen library.
+const profile=path.resolve(process.env.MARGIN_DATA_DIR||path.join(app.getPath('appData'),'Margin'));
+app.setPath('userData',profile);
 const lock=app.requestSingleInstanceLock();
 if(!lock)app.quit();
 else {
   app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.show();win.focus();}});
-  app.whenReady().then(start).catch(e=>{dialog.showErrorBox('Slate could not open your library',e.message+'\nYour library is at '+app.getPath('userData'));app.quit();});
+  app.whenReady().then(start).catch(e=>{dialog.showErrorBox('Slate could not open your library',e.message);app.quit();});
 }
 function emit(action){if(process.env.MARGIN_TRACE)console.error('[margin-action]',action);win?.webContents.send('action',action);}
 function menu(){
@@ -31,22 +32,37 @@ function menu(){
 }
 async function start(){
   ({shortcutAction}=await import('../core/shortcuts.mjs'));
-  model=await import('../core/model.mjs');attachments=await import('../core/attachments.mjs');const {Store}=await import('../core/store.mjs');
-  store=new Store(path.join(app.getPath('userData'),'library.sqlite'));
-  if(!Object.keys(store.state.notes).length&&store.state.seq===0){
-    store.dispatch({id:randomUUID(),at:new Date().toISOString(),type:'NEW',payload:{}});
-  }
+  model=await import('../core/model.mjs');attachments=await import('../core/attachments.mjs');library=await import('../core/library-location.mjs');
+  store=await openSavedLibrary();
+  if(!store){app.quit();return;}
   createUpdates();registerIPC();menu();createWindow();
   try{backupNow();}catch{}
   const timer=setInterval(()=>{if(store.state.seq!==lastBackupSeq){try{backupNow();}catch{}}},5*60*1000);timer.unref();
 }
+async function openSavedLibrary(){
+  for(;;){
+    try{
+      const selected=library.readLocation(profile);
+      return library.openLibrary(selected??profile,{create:selected===null});
+    }catch(error){
+      const {response}=await dialog.showMessageBox({type:'error',message:'Slate could not open your library',detail:error.message,
+        buttons:['Retry','Use default folder','Quit'],defaultId:0,cancelId:2});
+      if(response===2)return null;
+      if(response===1){
+        const fallback=library.openLibrary(profile,{create:true});
+        try{library.saveLocation(profile,path.dirname(fallback.path));}catch(error){fallback.close();throw error;}
+        return fallback;
+      }
+    }
+  }
+}
 function backupNow(){try{const result=store.backup();lastBackupSeq=store.state.seq;lastBackupError=null;emit({backupError:null});return result;}catch(e){lastBackupError=e.message;emit({backupError:e.message});throw e;}}
-function requestClose(kind){
-  const intent=closeCoordinator.request(kind);if(intent.fresh)win?.webContents.send('closing',{id:intent.id,kind:intent.kind});return intent;
+function requestClose(kind,selection){
+  const intent=closeCoordinator.request(kind,selection);if(intent.fresh)win?.webContents.send('closing',{id:intent.id,kind:intent.kind});return intent;
 }
 function cancelClose(id,message){
   const intent=closeCoordinator.cancel(id);if(!intent)return;
-  allowClose=false;updates?.preparationFailed(new Error(message));
+  allowClose=false;if(intent.kind==='update')updates?.preparationFailed(new Error(message));
   win?.webContents.send('close-cancelled',{id,message});
 }
 function createUpdates(){
@@ -76,7 +92,14 @@ function createWindow(){
     if(action){event.preventDefault();emit(action);}
   });
   win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault();});
-  win.webContents.on('did-start-loading',()=>{if(closeCoordinator.pending)cancelClose(closeCoordinator.pending.id,'The workspace reopened before closing completed.');});
+  win.webContents.on('did-start-loading',()=>{
+    const intent=closeCoordinator.pending;
+    if(intent&&!(intent.kind==='library'&&intent.finished))cancelClose(intent.id,'The workspace reopened before closing completed.');
+  });
+  win.webContents.on('did-finish-load',()=>{
+    const intent=closeCoordinator.pending;
+    if(intent?.kind==='library'&&intent.finished)closeCoordinator.cancel(intent.id);
+  });
   win.webContents.on('render-process-gone',()=>{
     if(closeCoordinator.pending)cancelClose(closeCoordinator.pending.id,'The editor stopped while preparing to close.');
     const result=dialog.showMessageBoxSync(win,{type:'error',buttons:['Reopen workspace','Quit'],message:'The editor stopped unexpectedly.',detail:'Your committed notes are safe. Reopen the workspace to recover them.'});
@@ -86,7 +109,7 @@ function createWindow(){
 }
 function own(event){if(event.sender!==win?.webContents)throw new Error('Unknown window.');}
 function registerIPC(){
-  ipcMain.handle('load',e=>{own(e);if(!updateCheckStarted){updateCheckStarted=true;setImmediate(()=>updates.check());}return {state:store.state,dataPath:app.getPath('userData'),backupError:lastBackupError};});
+  ipcMain.handle('load',e=>{own(e);if(!updateCheckStarted){updateCheckStarted=true;setImmediate(()=>updates.check());}return {state:store.state,dataPath:path.dirname(store.path),backupError:lastBackupError};});
   ipcMain.handle('updates',(e,action)=>{own(e);if(action==='get')return updates.snapshot();if(action==='check')return updates.check();if(action==='download')return updates.download();if(action==='install')return updates.requestInstall();throw new Error('Unknown update action.');});
   ipcMain.handle('dispatch',(e,c,images)=>{own(e);if(closeCoordinator.pending?.finished)throw new Error('The workspace is closing.');if(process.env.MARGIN_TRACE)console.error('[margin-command]',c.type,store.state.seq,JSON.stringify({bytes:Buffer.byteLength(JSON.stringify(c)),compact:c.type==='EDIT'&&Array.isArray(c.payload?.changes)}));return store.dispatch(c,images);});
   ipcMain.handle('read-image',(e,id)=>{own(e);return store.readImage(id);});
@@ -95,7 +118,24 @@ function registerIPC(){
   ipcMain.handle('export-all',async e=>{own(e);const snapshot=structuredClone(store.state);const result=await dialog.showOpenDialog(win,{title:'Choose a folder for your notes',properties:['openDirectory','createDirectory']});if(result.canceled)return null;const root=path.join(result.filePaths[0],`Slate export ${new Date().toISOString().replace(/[:.]/g,'-')}`);fs.mkdirSync(root,{recursive:true});for(const n of Object.values(snapshot.notes)){const status=model.effectiveStatus(snapshot,n.id);if(status==='trashed')continue;const groupId=model.effectiveGroupId(snapshot,n.id),group=groupId?snapshot.groups[groupId].name:'Ungrouped';const ancestors=model.notePath(snapshot,n.id).slice(0,-1).map(parent=>`${safeName(model.title(snapshot,parent.id))}-${safeName(parent.id)}`);const dir=path.join(root,status==='archived'?'Archive':'Notes',`${safeName(group)}${groupId?' '+safeName(groupId):''}`,...ancestors);fs.mkdirSync(dir,{recursive:true});writeNote(path.join(dir,`${safeName(model.title(snapshot,n.id))}-${safeName(n.id)}.md`),model.revision(snapshot,n.id).text);}return root;});
   ipcMain.handle('backup',e=>{own(e);return backupNow();});
   ipcMain.handle('backups',e=>{own(e);return store.backups();});
-  ipcMain.handle('show-data',e=>{own(e);return shell.openPath(app.getPath('userData'));});
+  ipcMain.handle('show-data',e=>{own(e);return shell.openPath(path.dirname(store.path));});
+  ipcMain.handle('change-library',async(e,mode)=>{
+    own(e);
+    if(!['open','migrate'].includes(mode))throw new Error('Unknown library folder action.');
+    if(choosingLibrary||closeCoordinator.pending)throw new Error('Slate is already changing folders or closing.');
+    choosingLibrary=true;
+    try{
+      const migrate=mode==='migrate';
+      const current=path.dirname(store.path);
+      const frame=e.senderFrame;
+      const choice=await dialog.showOpenDialog(win,{title:migrate?'Migrate Slate library':'Choose Slate library folder',
+        buttonLabel:migrate?'Migrate library':'Use this folder',defaultPath:current,properties:['openDirectory','createDirectory']});
+      if(choice.canceled||!choice.filePaths[0]||win.isDestroyed()||!e.senderFrame||e.senderFrame!==frame)return;
+      const directory=library.resolveFolder(choice.filePaths[0]);
+      if(!path.relative(current,directory))return;
+      requestClose('library',{directory,migrate});
+    }finally{choosingLibrary=false;}
+  });
   ipcMain.handle('external',(e,url)=>{own(e);if(typeof url==='string'&&/^https?:\/\//i.test(url))return shell.openExternal(url);throw new Error('Only web links can open in the browser.');});
   ipcMain.handle('window',(e,action)=>{own(e);if(action==='minimize')win.minimize();else if(action==='maximize'){win.isMaximized()?win.unmaximize():win.maximize();}else if(action==='close')win.close();else if(action==='bounds')return {...win.getNormalBounds(),maximized:win.isMaximized()};});
   ipcMain.handle('copy-image-at',(event,point)=>{
@@ -113,6 +153,15 @@ function registerIPC(){
       if(intent.kind==='update'){
         if(updates.snapshot().phase!=='preparing')throw new Error('The update is no longer ready to install.');
         backupNow();allowClose=true;updates.installPrepared();
+      }else if(intent.kind==='library'){
+        const previous=store;
+        const {directory,migrate}=intent.library;
+        store=library.switchLibrary(profile,previous,directory,migrate);
+        if(previous!==store){
+          previous.close();lastBackupSeq=-1;lastBackupError=null;
+          try{backupNow();}catch{}
+        }
+        win.reload();
       }else{allowClose=true;app.quit();}
     }catch(error){cancelClose(id,error.message);}
   });
@@ -127,14 +176,13 @@ function writeNote(file,text){
       if(!image)return original;
       const name=`${id}.${attachments.imageTypes[image.mime]}`;
       fs.mkdirSync(dir,{recursive:true});
-      atomicWrite(path.join(dir,name),image.bytes);
+      library.atomicWrite(path.join(dir,name),image.bytes);
       names.set(id,name);
     }
     return `![${alt}](slate-images/${names.get(id)})`;
   });
-  atomicWrite(file,body);
+  library.atomicWrite(file,body);
 }
-function atomicWrite(file,text){const temp=file+'.'+randomUUID()+'.tmp';let fd;try{fd=fs.openSync(temp,'wx');fs.writeFileSync(fd,text,'utf8');fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;fs.renameSync(temp,file);}catch(e){if(fd!==undefined)fs.closeSync(fd);try{fs.unlinkSync(temp);}catch{}throw e;}}
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{if(win&&!win.isDestroyed()&&!allowClose){event.preventDefault();win.close();}});
 app.on('will-quit',()=>store?.close());

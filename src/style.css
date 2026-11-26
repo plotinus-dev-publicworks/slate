@@ -231,6 +231,10 @@
 }
 .breadcrumb{min-width:0;overflow:hidden;white-space:nowrap}
 .breadcrumb button{max-width:150px;overflow:hidden;text-overflow:ellipsis;flex-shrink:1}
+.document-actions{margin-left:auto}
+.library-settings h3{margin:0 0 7px;font-size:14px;font-weight:600}
+.library-settings code{display:block;padding:8px 10px;border:1px solid var(--border);border-radius:5px;background:var(--input);font-size:12px;overflow-wrap:anywhere}
+.library-folder-actions{justify-content:flex-start;flex-wrap:wrap;margin-top:10px}
 .document-actions{flex-shrink:0}
 .parent-picker{max-height:none;overflow:visible}
 .parent-choice-list{max-height:310px;overflow:auto}

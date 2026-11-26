@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,useCallback} from 'react';
 import {pendingImages} from './NoteImages.js';
 import {transition,freezeRevision} from '../core/model.mjs';
 export function useLibrary(){
-  const [state,setState]=useState(null),[status,setStatus]=useState('loading'),[error,setError]=useState(null),[backupError,setBackupError]=useState(null);
+  const [state,setState]=useState(null),[status,setStatus]=useState('loading'),[error,setError]=useState(null),[backupError,setBackupError]=useState(null),[dataPath,setDataPath]=useState(null);
   const live=useRef(null),queue=useRef([]),running=useRef(null),failure=useRef(null);
   const drain=useCallback(()=>{
     if(running.current)return running.current;
@@ -31,8 +31,8 @@ export function useLibrary(){
   useEffect(()=>{
     if(!window.margin){setError('Open Slate with the desktop launcher to access your local library.');setStatus('error');return;}
     const off=window.margin.onAction(value=>{if(value&&typeof value==='object'&&'backupError'in value)setBackupError(value.backupError);});
-    window.margin.load().then(({state,backupError})=>{for(const r of Object.values(state.revisions))freezeRevision(r);live.current=state;setState(state);setBackupError(backupError);setStatus('saved');}).catch(e=>{failure.current=e;setError(e.message);setStatus('error');});
+    window.margin.load().then(({state,backupError,dataPath})=>{for(const r of Object.values(state.revisions))freezeRevision(r);live.current=state;setState(state);setDataPath(dataPath);setBackupError(backupError);setStatus('saved');}).catch(e=>{failure.current=e;setError(e.message);setStatus('error');});
     return off;
   },[]);
-  return {state,live,issue,flush,retry,status,error,backupError};
+  return {state,live,issue,flush,retry,status,error,backupError,dataPath};
 }

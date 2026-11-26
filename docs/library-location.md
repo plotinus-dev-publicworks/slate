@@ -1,0 +1,28 @@
+# Library folder selection
+
+## State and authority
+
+- The fixed Slate profile owns one optional selected folder. With no selection, Slate uses the existing profile folder. The app lock and Chromium profile follow that fixed location.
+- The selected `library.sqlite` owns notes, images, revisions, operations, tabs, and preferences. The `backups` directory next to it holds retained snapshots. The path shown in Settings and Help is derived from the open database.
+- The native picker and the existing close coordinator own the transient folder selection and switch intent. A folder swap and its error are runtime state. The group breadcrumb is derived from the selected note's effective group and its ancestors.
+
+## Transitions
+
+| Event | Change and preconditions | Replay and ordering |
+| --- | --- | --- |
+| Open Settings or library folder | Read the current store path. | Read-only and repeatable. |
+| Pick or cancel a folder | Require an idle picker and close coordinator. Cancel, or select the current folder, to leave the store and pointer unchanged. | Cancel and same-folder choices are idempotent. Concurrent pickers coalesce by rejecting a second request. |
+| Use folder | Flush pending edits with the exact matching close acknowledgment. Validate and open an existing Slate database or initialize an empty destination. Then replace the pointer and reload the editor. | Order-dependent with edits, quit, and install. Reopening the same active folder is a no-op. |
+| Migrate library | Flush the source, snapshot SQLite, copy retained backups, open the copy, and replace the pointer. Require an unused Slate database and backup destination. | Ordered after edits. Repeating against the now active folder is a no-op. A destination containing a library cannot be migrated into. |
+| Error, crash, or retry | Report save, copy, and destination failures. Keep the previous pointer until the destination opens successfully. On startup, an unavailable selected folder offers retry, default folder, or quit. | An interrupted copy can leave files in the destination. Slate retains the source and requires an explicit selection to open any copy. |
+
+## Invariants and effects
+
+- A migration uses SQLite's consistent backup, including committed WAL-backed edits. It never replaces a destination file or removes the source library. An interrupted copy cannot become the selected folder before the pointer is committed.
+- The folder choice survives restart independently of the library it points to. SQLite owns validation and durability for each library. One Slate process per profile is enforced by the fixed app lock. External programs concurrently modifying another profile's library or replacing its files are outside that lock.
+- File pickers, storage availability, pending writes, and app close or update requests can arrive in different orders. One close intent holds the operation until the renderer has flushed. A completed switch reloads the renderer from the destination. Failure leaves the editor on the source and exposes the error. Staging files and intent IDs are internal.
+
+## Equivalence checks
+
+- **Equivalent:** Restyle the picker controls, derive the displayed folder from the open store, or change the snapshot staging filename while preserving the same selection, errors, and commit order.
+- **Requires a breaking scenario:** Copying the live database file must be tested with a committed edit still in WAL. Publishing the pointer early must be tested with a failed copy. Replacing a destination must be tested with two different libraries. Reusing the current editor after a switch must be tested with different note IDs and a pending edit. Falling back automatically must be tested with a temporarily disconnected drive.

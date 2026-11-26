@@ -87,6 +87,8 @@ Slate stores its library separately from the executable. The original internal f
 
 Use **Help → Open library folder** for the actual location. Replacing the application files does not remove your notes. The library is a local SQLite database; Slate does not encrypt it.
 
+In **Appearance and settings → Library storage**, use **Choose folder…** to open an existing Slate library or start a separate library. **Migrate existing notes…** copies the current library and its retained backups into a folder without a library, then opens the copy. The original stays available. If the selected drive is unavailable at startup, Slate offers to retry or open the default folder.
+
 **Saved locally** means the database has acknowledged the write. Normal closing waits for pending writes. If storage fails, the app stays open, keeps pending text visible, and offers Retry and export. Forced termination can lose input still marked Saving.
 
 Automatic snapshots live in `backups` inside the library folder. To restore one:

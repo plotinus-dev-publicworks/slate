@@ -8,8 +8,8 @@ export class Store {
   constructor(path){
     this.path=path;mkdirSync(dirname(path),{recursive:true});
     this.db=new DatabaseSync(path);
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS library (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS revisions (id TEXT PRIMARY KEY, note_id TEXT NOT NULL, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, seq INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS images (id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL); CREATE TABLE IF NOT EXISTS image_refs (note_id TEXT NOT NULL, image_id TEXT NOT NULL REFERENCES images(id), PRIMARY KEY (note_id,image_id)); CREATE INDEX IF NOT EXISTS image_refs_by_image ON image_refs(image_id);');
     try{
+      this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS library (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS revisions (id TEXT PRIMARY KEY, note_id TEXT NOT NULL, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, seq INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS images (id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL); CREATE TABLE IF NOT EXISTS image_refs (note_id TEXT NOT NULL, image_id TEXT NOT NULL REFERENCES images(id), PRIMARY KEY (note_id,image_id)); CREATE INDEX IF NOT EXISTS image_refs_by_image ON image_refs(image_id);');
       const row=this.db.prepare('SELECT payload FROM library WHERE id=1').get();
       if(row){
         const parsed=JSON.parse(row.payload),previous={...parsed,revisions:Object.fromEntries(this.db.prepare('SELECT id,payload FROM revisions').all().map(r=>[r.id,freezeRevision(JSON.parse(r.payload))]))};

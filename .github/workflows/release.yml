@@ -64,6 +64,10 @@ jobs:
           xvfb-run -a npm run test:performance:desktop
           xvfb-run -a npm run test:subnotes:desktop
           xvfb-run -a npm run test:clipboard:desktop
+          xvfb-run -a node tests/library-desktop.cjs
+      - name: Test Windows library folder selection and migration
+        if: runner.os == 'Windows'
+        run: node tests/library-desktop.cjs
       - name: Package the desktop app
         if: runner.os == 'Windows'
         run: |
