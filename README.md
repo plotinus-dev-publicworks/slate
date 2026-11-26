@@ -14,7 +14,7 @@ The Roman tablet beside the name opens once, folds its cover behind, and stays o
 
 ## Download
 
-Get the desktop builds from [GitHub Releases](https://github.com/BC-works/slate-downloads/releases/latest).
+Get the desktop builds from [GitHub Releases](https://github.com/plotinus-dev-publicworks/slate-downloads/releases/latest).
 
 | Platform | Start the app |
 | --- | --- |
@@ -22,13 +22,15 @@ Get the desktop builds from [GitHub Releases](https://github.com/BC-works/slate-
 | Linux x64 | Make `Slate-<version>-x86_64.AppImage` executable and run it from a writable folder. |
 | macOS | Run from source or create a native build with `npm run package:mac`. |
 
-These are unsigned development builds. Linux desktop behavior is tested; Windows packages and model tests run on Windows CI, while full Windows desktop installation/update interaction remains unverified. A macOS download is not currently provided. The Linux tar archive is available for manual installation.
+These are unsigned development builds. Release CI tests desktop behavior on Linux and checks that a fresh Windows installation can reach the live update feed. A macOS download is not currently provided. The Linux tar archive is available for manual installation.
 
 ## Updates inside Slate
 
 Install version 1.6 or newer using the Windows installer or Linux AppImage. Existing notes, groups, tabs, history, and preferences stay in the same library folder.
 
 Slate checks for published stable releases after opening. When a release is available, **Download update** appears above **On this device**. Click it to download in the background, with progress underneath. After verification, the same button becomes **Restart to update**. Slate stays open until you click it; then it flushes pending text, saves the workspace, creates a consistent backup, installs silently, and relaunches.
+
+If Slate 1.8.1 on Windows reports a missing `app-update.yml`, close Slate and run the latest Windows installer over your existing installation. It restores update checks and keeps your library.
 
 Save or backup errors keep Slate open with an explicit retry. Ordinary closing never installs a downloaded update. If you reopen after downloading, a Download update click lets the updater validate and reuse its cache before offering restart. **Help → Check for updates** and About show details and the same download/restart actions; a compact action remains available with the sidebar hidden.
 
@@ -179,4 +181,4 @@ For contribution and artwork regeneration instructions, see [CONTRIBUTING.md](CO
 
 Run `npm run publish:downloads -- --check` with the release operator’s GitHub CLI connection to check access to both repositories and confirm the public publishing workflow is active. After the private build has published its assets, run `npm run publish:downloads -- <version-tag>` with the same connection. The script resolves both repositories by their permanent GitHub IDs and transfers only approved binary artifacts and manifests to the public downloads workflow. Temporary download capabilities expire, so a failed transfer can be retried with fresh links. The publisher verifies file hashes and manifest references, publishes both platforms together, and rejects changed files at a version that is already public. The app contains no publishing credential. Public release notes come from `docs/releases/<tag>.md`; the private source archive is never transferred.
 
-When the public downloads repository transfers, keep the original GitHub repo address available as a redirect. Run **Verify published update** after the move. It installs the latest public release from the original Slate 1.7.1 Linux AppImage, which still contacts the old owner. Repeat the upgrade with an existing Windows installation. Once both upgrade paths work, update `build.publish.owner` in `package.json` and the manual download link in `core/update-controller.cjs` for future builds.
+Keep the original `BC-works/slate-downloads` address available as a redirect for older installations. **Verify published update** installs the latest release from the original Slate 1.7.1 Linux AppImage, which still contacts that address. New builds use `plotinus-dev-publicworks/slate-downloads` directly.

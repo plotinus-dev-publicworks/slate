@@ -1,6 +1,6 @@
 {
   "name": "margin-notes",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "description": "A quiet, persistent desktop workspace for your notes and ideas.",
   "author": "Slate",
   "license": "MIT",
@@ -87,7 +87,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "BC-works",
+        "owner": "plotinus-dev-publicworks",
         "repo": "slate-downloads",
         "private": false,
         "releaseType": "release"

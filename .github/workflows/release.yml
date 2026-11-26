@@ -6,7 +6,6 @@ on:
       tag:
         description: Existing version tag to build and publish
         required: true
-        default: v1.8.1
 
 permissions:
   contents: read
@@ -70,6 +69,9 @@ jobs:
         run: |
           npm exec -- electron-builder --win --x64 --publish never
           node scripts/verify-windows-icon.mjs
+      - name: Install the Windows package and check for updates
+        if: runner.os == 'Windows'
+        run: node tests/windows-installed-update.cjs
       - name: Package Linux downloads
         if: runner.os == 'Linux'
         run: |

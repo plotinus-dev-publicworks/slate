@@ -1,7 +1,7 @@
 const {EventEmitter}=require('node:events');
 const semver=require('semver');
 
-const DOWNLOADS='https://github.com/BC-works/slate-downloads/releases/latest';
+const DOWNLOADS='https://github.com/plotinus-dev-publicworks/slate-downloads/releases/latest';
 class UpdateController extends EventEmitter {
   constructor({version,unsupported=null,createUpdater,prepareInstall,installFailed=()=>{}}){
     super();this.createUpdater=createUpdater;this.prepareInstall=prepareInstall;this.installFailed=installFailed;

@@ -1,6 +1,6 @@
 # Slate update semantics
 
-This contract was defined before updater implementation and extended by [the 1.3 model](changes-1.3.md) and superseded for download/install policy by [the 1.6 model](changes-1.6.md). It extends the existing library contract without adding fields to the note database. Stable public downloads live in `BC-works/slate-downloads`; source and development history remain in private `plotinus-dev-publicworks/slate`.
+This contract was defined before updater implementation and extended by [the 1.3 model](changes-1.3.md) and superseded for download/install policy by [the 1.6 model](changes-1.6.md). It extends the existing library contract without adding fields to the note database. Stable public downloads live in `plotinus-dev-publicworks/slate-downloads`; source and development history remain in private `plotinus-dev-publicworks/slate`.
 
 ## State and derivation
 
