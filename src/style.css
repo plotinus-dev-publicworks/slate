@@ -26,6 +26,12 @@
 .subnote-item .note-row-title{font-size:13px}
 .subnote-item .note-row-title>svg{color:var(--accent)}
 .subnote-count{margin-left:auto;color:var(--muted);font-size:11px;border:1px solid var(--border);border-radius:4px;padding:0 4px}
+.compact-note-list .tree-note{height:calc(var(--recent-row-height) - 2px);margin-bottom:2px}
+.compact-note-list.note-list.virtual-list [data-virtual-row]>.tree-note{height:calc(var(--recent-row-height) - 2px)}
+.compact-note-list .tree-note>.note-row-main{height:100%;display:flex;align-items:center;padding-block:0}
+.compact-note-list .note-row-title{width:100%}
+.compact-note-list .note-row.selected::before{top:5px;bottom:5px}
+.compact-note-list .row-options{top:50%;transform:translateY(-50%)}
 .app {--subnote-connector: #d18468}
 .theme-paper {--subnote-connector: #914b35}
 .tabstrip.has-subnotes {
@@ -235,6 +241,8 @@
 .library-settings h3{margin:0 0 7px;font-size:14px;font-weight:600}
 .library-settings code{display:block;padding:8px 10px;border:1px solid var(--border);border-radius:5px;background:var(--input);font-size:12px;overflow-wrap:anywhere}
 .library-folder-actions{justify-content:flex-start;flex-wrap:wrap;margin-top:10px}
+.library-recovery{margin-top:10px}
+.library-recovery span{display:block;margin-top:3px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .document-actions{flex-shrink:0}
 .parent-picker{max-height:none;overflow:visible}
 .parent-choice-list{max-height:310px;overflow:auto}

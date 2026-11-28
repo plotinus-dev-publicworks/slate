@@ -3,6 +3,7 @@ import {dirname, isAbsolute, join, relative} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {Store} from './store.mjs';
+import {SCHEMA} from './model.mjs';
 
 const locationName = 'library-location.json';
 const databaseName = 'library.sqlite';
@@ -29,19 +30,49 @@ export function atomicWrite(file, data) {
   }
 }
 
-export function readLocation(profile) {
+function locations(profile) {
   const file = join(profile, locationName);
-  if (!existing(file)) return null;
-  const {directory} = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!existing(file)) return {directory: null, previous: null, configured: false};
+  const {directory, previous} = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (directory !== null && (typeof directory !== 'string' || !isAbsolute(directory))) {
     throw new Error('Slate could not read the saved library folder.');
   }
-  return directory;
+  return {directory, previous: typeof previous === 'string' && isAbsolute(previous) ? previous : null, configured: true};
 }
 
-export function saveLocation(profile, directory) {
+export function readLocation(profile) { return locations(profile).directory; }
+
+export function saveLocation(profile, directory, previous = null) {
   const selected = relative(fs.realpathSync(profile), directory) ? directory : null;
-  atomicWrite(join(profile, locationName), JSON.stringify({directory: selected}));
+  atomicWrite(join(profile, locationName), JSON.stringify({directory: selected, previous}));
+}
+
+export function defaultLibrary(profile, documents) {
+  return existing(join(profile, databaseName)) ? profile : documents;
+}
+
+export function startupLocation(profile, documents) {
+  const {directory, configured} = locations(profile);
+  if (configured) return {directory: directory ?? profile, create: false, save: false};
+  const initial = defaultLibrary(profile, documents);
+  return {directory: initial, create: !existing(join(initial, databaseName)), save: true};
+}
+
+export function recoveryFolder(profile, current, documents = profile) {
+  function available(folder) {
+    if (!folder) return null;
+    try {
+      const directory = resolveFolder(folder);
+      return relative(current, directory) && existing(join(directory, databaseName))?.isFile() ? directory : null;
+    } catch { return null; }
+  }
+  let saved;
+  try { saved = locations(profile).previous; } catch {}
+  const previous = available(saved);
+  if (previous) return {directory: previous, kind: 'previous'};
+  const fallback = available(profile) || available(documents);
+  if (fallback) return {directory: fallback, kind: 'default'};
+  return null;
 }
 
 export function resolveFolder(path) {
@@ -50,14 +81,15 @@ export function resolveFolder(path) {
   return directory;
 }
 
-function checkExistingLibrary(file, info) {
-  if (!info.isFile()) throw new Error('Choose a folder with an ordinary Slate library file.');
+function checkExistingLibrary(file, info, inspect) {
+  if (!info?.isFile()) throw new Error('Choose a folder with an ordinary Slate library file.');
   let db;
   try {
     db = new DatabaseSync(file, {readOnly: true});
     const row = db.prepare('SELECT payload FROM library WHERE id=1').get();
     const record = JSON.parse(row?.payload);
     if (!Number.isInteger(record.schemaVersion) || typeof record.notes !== 'object' || !record.notes) throw new Error('Invalid library record.');
+    return inspect?.(record, db);
   } catch (error) {
     throw new Error('Could not read a Slate library in this folder.', {cause: error});
   } finally {
@@ -65,23 +97,42 @@ function checkExistingLibrary(file, info) {
   }
 }
 
+const sidecars = ['-wal', '-shm', '-journal'];
 function requireUnusedDatabase(file) {
-  if (['', '-wal', '-shm', '-journal'].some(suffix => existing(file + suffix))) {
+  if (['', ...sidecars].some(suffix => existing(file + suffix))) {
     throw new Error('This folder already contains Slate database files. Choose a different folder to migrate your library.');
   }
 }
 
-export function openLibrary(folder, {create = false, exclusive = false} = {}) {
+function requireClosedDatabase(file) {
+  if (sidecars.some(suffix => existing(file + suffix))) throw new Error('The destination library has pending database files. Close it before migrating.');
+}
+
+function requireBlankLibrary(file) {
+  const blank = checkExistingLibrary(file, existing(file), (state, db) => {
+    if (state.schemaVersion !== SCHEMA || Object.keys(state.groups).length) return false;
+    const notes = Object.values(state.notes);
+    if (notes.length > 1 || notes.some(note => note.parentId !== null || note.status !== 'active' || note.dailyKey || note.pinned)) return false;
+    const revisions = db.prepare('SELECT payload FROM revisions LIMIT 2').all();
+    return revisions.length === notes.length && revisions.every(({payload}) => {
+      const revision = JSON.parse(payload);
+      return revision.text === '' && !revision.title;
+    }) && !db.prepare('SELECT 1 FROM images LIMIT 1').get();
+  });
+  if (!blank) throw new Error('This destination already has notes or history. Choose a new folder or one containing only an empty Slate library.');
+}
+
+export function openLibrary(folder, {create = false} = {}) {
   if (create) fs.mkdirSync(folder, {recursive: true});
   const directory = resolveFolder(folder);
   const file = join(directory, databaseName);
   const info = existing(file);
   const backups = existing(join(directory, 'backups'));
   if (backups && !backups.isDirectory()) throw new Error('Slate needs an ordinary backups directory in the library folder.');
-  if (info && exclusive) throw new Error('This folder already contains a Slate library. Choose the folder again to open it.');
   if (info) checkExistingLibrary(file, info);
   else {
     if (!create) throw new Error(`Slate could not find library.sqlite in ${directory}.`);
+    if (backups) throw new Error('Choose a folder without an existing backups directory.');
     requireUnusedDatabase(file);
     fs.closeSync(fs.openSync(file, 'wx'));
   }
@@ -99,30 +150,60 @@ export function openLibrary(folder, {create = false, exclusive = false} = {}) {
   }
 }
 
-export function switchLibrary(profile, current, folder, migrate) {
+export function switchLibrary(profile, current, folder, mode) {
   const directory = resolveFolder(folder);
-  if (!relative(dirname(current.path), directory)) return current;
+  const previous = dirname(current.path);
+  if (!relative(previous, directory)) return current;
   const file = join(directory, databaseName);
   const backups = join(directory, 'backups');
-  const create = !existing(file);
-  if (migrate) requireUnusedDatabase(file);
-  if ((migrate || create) && existing(backups)) {
-    throw new Error('This folder already has a backups directory. Choose a folder without an existing library or backups.');
+  const database = existing(file);
+  const migrate = mode === 'migrate' || (mode === 'choose' && !database);
+  const existingBackups = existing(backups);
+  if (migrate) {
+    if (database) {
+      if (!database.isFile()) throw new Error('Choose a folder with an ordinary Slate library file.');
+      requireClosedDatabase(file);
+    } else requireUnusedDatabase(file);
+    if (existingBackups && (!database || !existingBackups.isDirectory())) {
+      throw new Error('Choose a folder without an existing backups directory, or a folder with an empty Slate library.');
+    }
   }
   const createdFiles = [];
-  let stage, createdBackups, candidate;
+  const movedFiles = [];
+  let stage, archive, createdBackups, candidate;
   function copy(source, target) {
     fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
     createdFiles.push(target);
     const fd = fs.openSync(target, 'r+');
     try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   }
+  function archiveFile(source, name) {
+    const target = join(archive, name);
+    fs.renameSync(source, target);
+    movedFiles.push({source, target});
+  }
   try {
     if (migrate) {
       stage = fs.mkdtempSync(join(directory, '.slate-migration-'));
+      if (database) {
+        // SQLite can create sidecars even for a read-only inspection of a WAL database.
+        const inspected = join(stage, 'previous.sqlite');
+        fs.copyFileSync(file, inspected, fs.constants.COPYFILE_EXCL);
+        requireBlankLibrary(inspected);
+      }
       const snapshot = join(stage, databaseName);
       current.backup(snapshot);
       const retained = current.backups().filter(item => existing(item.path)?.isFile());
+      if (database) {
+        requireClosedDatabase(file);
+        const actual = existing(file);
+        if (!actual || ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'].some(key => actual[key] !== database[key])) {
+          throw new Error('The destination library changed during migration. Try again.');
+        }
+        archive = fs.mkdtempSync(join(directory, `Previous Slate library ${new Date().toISOString().slice(0, 10)} `));
+        archiveFile(file, databaseName);
+        if (existingBackups) archiveFile(backups, 'backups');
+      }
       if (retained.length) {
         fs.mkdirSync(backups);
         createdBackups = true;
@@ -130,14 +211,24 @@ export function switchLibrary(profile, current, folder, migrate) {
       }
       copy(snapshot, file);
     }
-    candidate = openLibrary(directory, {create: create && !migrate, exclusive: create && !migrate});
-    if (create && !migrate) createdFiles.push(file);
-    saveLocation(profile, directory);
+    candidate = openLibrary(directory);
+    saveLocation(profile, directory, previous);
     return candidate;
   } catch (error) {
     candidate?.close();
     for (const name of createdFiles) try { fs.unlinkSync(name); } catch {}
     if (createdBackups) try { fs.rmdirSync(backups); } catch {}
+    if (archive) {
+      try {
+        for (const {source, target} of movedFiles.reverse()) {
+          if (existing(source)) throw new Error('The original destination name is occupied.');
+          fs.renameSync(target, source);
+        }
+        fs.rmdirSync(archive);
+      } catch {
+        throw new Error(`Migration could not finish. The previous destination files are preserved in ${archive}.`, {cause: error});
+      }
+    }
     throw error;
   } finally {
     if (stage) try { fs.rmSync(stage, {recursive: true, force: true}); } catch {}

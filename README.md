@@ -79,7 +79,9 @@ For renderer development, run `npm run dev`, then launch Electron in another ter
 
 Slate stores its library separately from the executable. The original internal folder name, **Margin**, is retained so existing notes and settings survive the rename.
 
-| Platform | Default library folder |
+New installations store notes in **Documents → Slate**. Slate finds Documents using the operating system’s settings. Existing installations open their saved library folder. Libraries created at the old default remain available at these paths.
+
+| Platform | Previous default library folder |
 | --- | --- |
 | Windows | `%APPDATA%\Margin` |
 | macOS | `~/Library/Application Support/Margin` |
@@ -87,7 +89,7 @@ Slate stores its library separately from the executable. The original internal f
 
 Use **Help → Open library folder** for the actual location. Replacing the application files does not remove your notes. The library is a local SQLite database; Slate does not encrypt it.
 
-In **Appearance and settings → Library storage**, use **Choose folder…** to open an existing Slate library or start a separate library. **Migrate existing notes…** copies the current library and its retained backups into a folder without a library, then opens the copy. The original stays available. If the selected drive is unavailable at startup, Slate offers to retry or open the default folder.
+In **Appearance and settings → Library storage**, **Choose folder…** copies the current library to a new folder or opens an existing Slate library. Use **Open previous library** or **Open default library** to get back to a known library. **Migrate existing notes…** can also reuse a folder initialized with a blank Slate library. Slate keeps that folder’s old database and backups in a `Previous Slate library …` subfolder. Both migration paths leave the source intact. If the selected drive becomes unavailable, Slate offers to retry, open the default folder, or choose another folder.
 
 **Saved locally** means the database has acknowledged the write. Normal closing waits for pending writes. If storage fails, the app stays open, keeps pending text visible, and offers Retry and export. Forced termination can lose input still marked Saving.
 

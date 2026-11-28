@@ -9,11 +9,15 @@ const temp = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'slate-library-d
 const original = path.join(temp, 'Profile');
 const migrated = path.join(temp, 'Migrated notes');
 const separate = path.join(temp, 'Separate library');
+const legacyBlank = path.join(temp, 'Empty folder from 1.9.0');
 for (const directory of [migrated, separate]) fs.mkdirSync(directory);
 let app, page;
 
-async function launch() {
-  app = await electron.launch({args: ['--no-sandbox', root], env: {...process.env, MARGIN_DATA_DIR: original}});
+async function launch(entry = root, customProfile = true) {
+  const env = {...process.env};
+  if (customProfile) env.MARGIN_DATA_DIR = original;
+  else delete env.MARGIN_DATA_DIR;
+  app = await electron.launch({args: ['--no-sandbox', entry], env});
   page = await app.firstWindow();
   page.setDefaultTimeout(12000);
   await editor().waitFor();
@@ -31,10 +35,13 @@ async function choose(name, folder, reload = true) {
   await app.evaluate(({dialog}, location) => {
     dialog.showOpenDialog = async () => ({canceled: !location, filePaths: location ? [location] : []});
   }, folder);
-  if (reload) {
-    await Promise.all([page.waitForEvent('load'), button(name).click()]);
-    await editor().waitFor();
-  } else await button(name).click();
+  if (reload) await clickAndReload(name);
+  else await button(name).click();
+}
+
+async function clickAndReload(name) {
+  await Promise.all([page.waitForEvent('load'), button(name).click()]);
+  await editor().waitFor();
 }
 
 async function quit() {
@@ -46,8 +53,19 @@ async function quit() {
 
 (async () => {
   try {
+    const {openLibrary} = await import('../core/library-location.mjs');
+    const other = openLibrary(separate, {create: true});
+    other.dispatch({type: 'NEW', id: 'separate', at: new Date().toISOString(), payload: {text: 'Separate note'}});
+    other.close();
+    const blank = openLibrary(legacyBlank, {create: true});
+    blank.backup();
+    blank.close();
     await launch();
     await editor().fill('Library example\n\nKeep this history.');
+    const row = page.locator('.compact-note-list .tree-note').filter({hasText: 'Library example'});
+    await row.waitFor();
+    assert.ok((await row.boundingBox()).height <= 34);
+    assert.equal(await row.locator('.note-row-summary').count(), 0);
     assert.equal(await page.locator('.breadcrumb').count(), 0);
     await button('New group').click();
     await page.getByRole('textbox', {name: 'Group name'}).fill('Projects');
@@ -73,7 +91,7 @@ async function quit() {
     await editor().press('Control+End');
     await page.keyboard.insertText('\nFinal edit before migration.');
     await settings();
-    await choose('Migrate existing notes…', migrated);
+    await choose('Choose folder…', migrated);
     const copied = await snapshot();
     assert.equal(copied.dataPath, migrated);
     assert.equal(copied.state.workspace.active, originalNote);
@@ -82,19 +100,19 @@ async function quit() {
     assert.ok(Object.values(copied.state.revisions).filter(item => item.noteId === originalNote).length > 1);
     assert.ok(fs.existsSync(path.join(migrated, 'backups', oldBackup)));
     assert.ok(fs.existsSync(path.join(original, 'library.sqlite')));
-    console.log('PASS group breadcrumb, cancel, migration of edits/images/history/backups, and intact source');
+    console.log('PASS compact rows, group breadcrumb, cancel, and automatic migration of edits/images/history/backups');
 
     await settings();
     await choose('Migrate existing notes…', original, false);
-    await page.getByText(/already contains Slate database files/).waitFor();
+    await page.getByText(/already has notes or history/).waitFor();
     assert.equal((await snapshot()).dataPath, migrated);
     await choose('Choose folder…', separate);
     const fresh = await snapshot();
     assert.equal(fresh.dataPath, separate);
     assert.equal(fresh.state.notes[originalNote], undefined);
-    await editor().fill('Separate note');
+    assert.match(await editor().innerText(), /Separate note/);
     await settings();
-    await choose('Choose folder…', migrated);
+    await clickAndReload('Open previous library');
     assert.equal((await snapshot()).state.workspace.active, originalNote);
     await quit();
     await launch();
@@ -105,7 +123,35 @@ async function quit() {
     assert.equal((await snapshot()).dataPath, original);
     assert.equal((await snapshot()).state.workspace.active, originalNote);
     await quit();
-    console.log('PASS collision rejection, separate library, switching back, and persisted folder on app restart');
+
+    // Reproduce the old blank-folder selection with no previous-folder field.
+    fs.writeFileSync(path.join(original, 'library-location.json'), JSON.stringify({directory: legacyBlank}));
+    await launch();
+    assert.equal((await snapshot()).dataPath, legacyBlank);
+    assert.equal((await snapshot()).state.notes[originalNote], undefined);
+    await settings();
+    await clickAndReload('Open default library');
+    assert.equal((await snapshot()).state.workspace.active, originalNote);
+    await settings();
+    await choose('Migrate existing notes…', legacyBlank);
+    assert.equal((await snapshot()).dataPath, legacyBlank);
+    assert.match(await editor().innerText(), /Final edit before migration/);
+    assert.ok(fs.readdirSync(legacyBlank).some(name => name.startsWith('Previous Slate library ')));
+    await quit();
+    console.log('PASS collision protection, restart, and recovery from a 1.9.0 blank folder followed by migration into it');
+
+    const appData = path.join(temp, 'Fresh app data');
+    const documents = path.join(temp, 'Documents');
+    fs.mkdirSync(appData);
+    fs.mkdirSync(documents);
+    const bootstrap = path.join(temp, 'first-launch.cjs');
+    fs.writeFileSync(bootstrap, `const {app}=require('electron');\napp.setPath('appData',${JSON.stringify(appData)});\napp.setPath('documents',${JSON.stringify(documents)});\nrequire(${JSON.stringify(path.join(root, 'electron', 'main.cjs'))});\n`);
+    await launch(bootstrap, false);
+    assert.equal((await snapshot()).dataPath, path.join(documents, 'Slate'));
+    assert.ok(fs.existsSync(path.join(documents, 'Slate', 'library.sqlite')));
+    assert.ok(!fs.existsSync(path.join(appData, 'Margin', 'library.sqlite')));
+    await quit();
+    console.log('PASS first launch uses the operating system Documents/Slate directory');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

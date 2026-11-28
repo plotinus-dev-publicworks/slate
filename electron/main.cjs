@@ -10,6 +10,7 @@ let win,store,model,attachments,library,shortcutAction,updates,allowClose=false,
 app.setName('Slate');
 // Keep the app profile and instance lock independent of the chosen library.
 const profile=path.resolve(process.env.MARGIN_DATA_DIR||path.join(app.getPath('appData'),'Margin'));
+const documentsLibrary=process.env.MARGIN_DATA_DIR?profile:path.join(app.getPath('documents'),'Slate');
 app.setPath('userData',profile);
 const lock=app.requestSingleInstanceLock();
 if(!lock)app.quit();
@@ -33,6 +34,7 @@ function menu(){
 async function start(){
   ({shortcutAction}=await import('../core/shortcuts.mjs'));
   model=await import('../core/model.mjs');attachments=await import('../core/attachments.mjs');library=await import('../core/library-location.mjs');
+  fs.mkdirSync(profile,{recursive:true});
   store=await openSavedLibrary();
   if(!store){app.quit();return;}
   createUpdates();registerIPC();menu();createWindow();
@@ -40,18 +42,25 @@ async function start(){
   const timer=setInterval(()=>{if(store.state.seq!==lastBackupSeq){try{backupNow();}catch{}}},5*60*1000);timer.unref();
 }
 async function openSavedLibrary(){
+  let choice;
   for(;;){
     try{
-      const selected=library.readLocation(profile);
-      return library.openLibrary(selected??profile,{create:selected===null});
+      const target=choice??library.startupLocation(profile,documentsLibrary);
+      const opened=library.openLibrary(target.directory,{create:target.create});
+      try{if(target.save)library.saveLocation(profile,path.dirname(opened.path));}
+      catch(error){opened.close();throw error;}
+      return opened;
     }catch(error){
+      choice=null;
       const {response}=await dialog.showMessageBox({type:'error',message:'Slate could not open your library',detail:error.message,
-        buttons:['Retry','Use default folder','Quit'],defaultId:0,cancelId:2});
-      if(response===2)return null;
+        buttons:['Retry','Use default folder','Choose folder…','Quit'],defaultId:0,cancelId:3});
+      if(response===3)return null;
       if(response===1){
-        const fallback=library.openLibrary(profile,{create:true});
-        try{library.saveLocation(profile,path.dirname(fallback.path));}catch(error){fallback.close();throw error;}
-        return fallback;
+        choice={directory:library.defaultLibrary(profile,documentsLibrary),create:true,save:true};
+      }
+      if(response===2){
+        const picked=await dialog.showOpenDialog({title:'Choose Slate library folder',properties:['openDirectory','createDirectory']});
+        if(!picked.canceled&&picked.filePaths[0])choice={directory:picked.filePaths[0],create:true,save:true};
       }
     }
   }
@@ -109,7 +118,7 @@ function createWindow(){
 }
 function own(event){if(event.sender!==win?.webContents)throw new Error('Unknown window.');}
 function registerIPC(){
-  ipcMain.handle('load',e=>{own(e);if(!updateCheckStarted){updateCheckStarted=true;setImmediate(()=>updates.check());}return {state:store.state,dataPath:path.dirname(store.path),backupError:lastBackupError};});
+  ipcMain.handle('load',e=>{own(e);if(!updateCheckStarted){updateCheckStarted=true;setImmediate(()=>updates.check());}const dataPath=path.dirname(store.path);return {state:store.state,dataPath,recovery:library.recoveryFolder(profile,dataPath,documentsLibrary),backupError:lastBackupError};});
   ipcMain.handle('updates',(e,action)=>{own(e);if(action==='get')return updates.snapshot();if(action==='check')return updates.check();if(action==='download')return updates.download();if(action==='install')return updates.requestInstall();throw new Error('Unknown update action.');});
   ipcMain.handle('dispatch',(e,c,images)=>{own(e);if(closeCoordinator.pending?.finished)throw new Error('The workspace is closing.');if(process.env.MARGIN_TRACE)console.error('[margin-command]',c.type,store.state.seq,JSON.stringify({bytes:Buffer.byteLength(JSON.stringify(c)),compact:c.type==='EDIT'&&Array.isArray(c.payload?.changes)}));return store.dispatch(c,images);});
   ipcMain.handle('read-image',(e,id)=>{own(e);return store.readImage(id);});
@@ -121,19 +130,25 @@ function registerIPC(){
   ipcMain.handle('show-data',e=>{own(e);return shell.openPath(path.dirname(store.path));});
   ipcMain.handle('change-library',async(e,mode)=>{
     own(e);
-    if(!['open','migrate'].includes(mode))throw new Error('Unknown library folder action.');
+    if(!['choose','migrate','recover'].includes(mode))throw new Error('Unknown library folder action.');
     if(choosingLibrary||closeCoordinator.pending)throw new Error('Slate is already changing folders or closing.');
+    const current=path.dirname(store.path);
+    if(mode==='recover'){
+      const recovery=library.recoveryFolder(profile,current,documentsLibrary);
+      if(!recovery)throw new Error('The previous library is unavailable. Use Choose folder to find it.');
+      requestClose('library',{directory:recovery.directory,mode:'recover'});
+      return;
+    }
     choosingLibrary=true;
     try{
       const migrate=mode==='migrate';
-      const current=path.dirname(store.path);
       const frame=e.senderFrame;
       const choice=await dialog.showOpenDialog(win,{title:migrate?'Migrate Slate library':'Choose Slate library folder',
         buttonLabel:migrate?'Migrate library':'Use this folder',defaultPath:current,properties:['openDirectory','createDirectory']});
       if(choice.canceled||!choice.filePaths[0]||win.isDestroyed()||!e.senderFrame||e.senderFrame!==frame)return;
       const directory=library.resolveFolder(choice.filePaths[0]);
       if(!path.relative(current,directory))return;
-      requestClose('library',{directory,migrate});
+      requestClose('library',{directory,mode});
     }finally{choosingLibrary=false;}
   });
   ipcMain.handle('external',(e,url)=>{own(e);if(typeof url==='string'&&/^https?:\/\//i.test(url))return shell.openExternal(url);throw new Error('Only web links can open in the browser.');});
@@ -155,8 +170,8 @@ function registerIPC(){
         backupNow();allowClose=true;updates.installPrepared();
       }else if(intent.kind==='library'){
         const previous=store;
-        const {directory,migrate}=intent.library;
-        store=library.switchLibrary(profile,previous,directory,migrate);
+        const {directory,mode}=intent.library;
+        store=library.switchLibrary(profile,previous,directory,mode);
         if(previous!==store){
           previous.close();lastBackupSeq=-1;lastBackupError=null;
           try{backupNow();}catch{}
