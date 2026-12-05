@@ -122,13 +122,16 @@ function requireBlankLibrary(file) {
   if (!blank) throw new Error('This destination already has notes or history. Choose a new folder or one containing only an empty Slate library.');
 }
 
-export function openLibrary(folder, {create = false} = {}) {
+export function hasLibraryDatabase(folder) { return Boolean(existing(join(folder, databaseName))); }
+
+export function openLibrary(folder, {create = false, exclusive = false} = {}) {
   if (create) fs.mkdirSync(folder, {recursive: true});
   const directory = resolveFolder(folder);
   const file = join(directory, databaseName);
   const info = existing(file);
   const backups = existing(join(directory, 'backups'));
   if (backups && !backups.isDirectory()) throw new Error('Slate needs an ordinary backups directory in the library folder.');
+  if (info && exclusive) throw new Error('A Slate library appeared in this folder. Choose a different folder to start empty.');
   if (info) checkExistingLibrary(file, info);
   else {
     if (!create) throw new Error(`Slate could not find library.sqlite in ${directory}.`);
@@ -151,13 +154,15 @@ export function openLibrary(folder, {create = false} = {}) {
 }
 
 export function switchLibrary(profile, current, folder, mode) {
+  if (!['open', 'empty', 'migrate'].includes(mode)) throw new Error('Unknown library folder action.');
   const directory = resolveFolder(folder);
   const previous = dirname(current.path);
   if (!relative(previous, directory)) return current;
   const file = join(directory, databaseName);
   const backups = join(directory, 'backups');
   const database = existing(file);
-  const migrate = mode === 'migrate' || (mode === 'choose' && !database);
+  const migrate = mode === 'migrate';
+  const empty = mode === 'empty';
   const existingBackups = existing(backups);
   if (migrate) {
     if (database) {
@@ -211,7 +216,8 @@ export function switchLibrary(profile, current, folder, mode) {
       }
       copy(snapshot, file);
     }
-    candidate = openLibrary(directory);
+    candidate = openLibrary(directory, {create: empty, exclusive: empty});
+    if (empty) createdFiles.push(file);
     saveLocation(profile, directory, previous);
     return candidate;
   } catch (error) {

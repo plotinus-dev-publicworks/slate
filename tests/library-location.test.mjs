@@ -26,7 +26,7 @@ test('migration captures committed WAL edits, retained backups and operation IDs
     current.dispatch(note);
     assert.ok(fs.statSync(`${current.path}-wal`).size > 0);
 
-    copy = switchLibrary(profile, current, destination, 'choose');
+    copy = switchLibrary(profile, current, destination, 'migrate');
     assert.equal(readLocation(profile), destination);
     assert.deepEqual(copy.state, current.state);
     assert.equal(copy.dispatch(note).duplicate, true);
@@ -46,21 +46,21 @@ test('changing to an existing library opens its data while migration and invalid
   try {
     const invalid = join(destination, 'library.sqlite');
     fs.writeFileSync(invalid, 'not a Slate database');
-    assert.throws(() => switchLibrary(profile, current, destination, 'choose'), /Could not read a Slate library/);
+    assert.throws(() => switchLibrary(profile, current, destination, 'open'), /Could not read a Slate library/);
     assert.equal(fs.readFileSync(invalid, 'utf8'), 'not a Slate database');
     fs.unlinkSync(invalid);
 
     const separate = openLibrary(destination, {create: true});
     separate.dispatch({type: 'NEW', id: 'separate', at: new Date().toISOString(), payload: {text: 'Separate library'}});
     separate.close();
-    next = switchLibrary(profile, current, destination, 'choose');
+    next = switchLibrary(profile, current, destination, 'open');
     assert.equal(revision(next.state, 'separate:n').text, 'Separate library');
     next.close();
     next = undefined;
     saveLocation(profile, profile);
     assert.throws(() => switchLibrary(profile, current, destination, 'migrate'), /already has notes or history/);
     assert.equal(readLocation(profile), null);
-    next = switchLibrary(profile, current, destination, 'choose');
+    next = switchLibrary(profile, current, destination, 'open');
     assert.equal(readLocation(profile), destination);
   } finally {
     next?.close();
@@ -169,6 +169,30 @@ test('a failed switch restores the original files of a reused blank destination'
     assert.ok(fs.existsSync(backup.path));
     assert.deepEqual(fs.readdirSync(destination).sort(), ['backups', 'library.sqlite']);
   } finally {
+    current.close();
+  }
+});
+
+test('starting empty is explicit and cannot replace or open an existing library', t => {
+  const {profile, current, destination} = fixture(t);
+  current.dispatch({type: 'NEW', id: 'original', at: new Date().toISOString(), payload: {text: 'Preserved original'}});
+  let fresh;
+  try {
+    fresh = switchLibrary(profile, current, destination, 'empty');
+    assert.equal(readLocation(profile), destination);
+    assert.equal(fresh.state.notes['original:n'], undefined);
+    assert.equal(revision(current.state, 'original:n').text, 'Preserved original');
+    const blankId = fresh.state.workspace.active;
+    fresh.close();
+    fresh = null;
+    saveLocation(profile, profile);
+
+    assert.throws(() => switchLibrary(profile, current, destination, 'empty'), /already.*library|library appeared/);
+    assert.equal(readLocation(profile), null);
+    fresh = openLibrary(destination);
+    assert.equal(fresh.state.workspace.active, blankId);
+  } finally {
+    fresh?.close();
     current.close();
   }
 });

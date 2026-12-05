@@ -22,10 +22,10 @@ function emit(action){if(process.env.MARGIN_TRACE)console.error('[margin-action]
 function menu(){
   const item=(label,action,accelerator)=>({label,accelerator,click:()=>emit(action)});
   const template=[
-    ...(process.platform==='darwin'?[{label:'Slate',submenu:[item('About Slate','about'),{type:'separator'},{role:'services'},{role:'hide'},{role:'hideOthers'},{type:'separator'},{role:'quit'}]}]:[]),
-    {label:'File',submenu:[item('New Note','new','CmdOrCtrl+N'),item('Daily Scratchpad','daily','CmdOrCtrl+Shift+D'),item('Import Text Files…','import','CmdOrCtrl+O'),{type:'separator'},item('Save Now','flush','CmdOrCtrl+S'),item('Export Note…','export','CmdOrCtrl+Shift+S'),item('Export All Notes…','exportAll'),item('Back Up Library','backup'),{type:'separator'},item('Close Tab','close','CmdOrCtrl+W'),{role:'quit'}]},
+    ...(process.platform==='darwin'?[{label:'Slate',submenu:[item('About Slate','about'),item('Settings…','settings','CmdOrCtrl+,'),{type:'separator'},{role:'services'},{role:'hide'},{role:'hideOthers'},{type:'separator'},{role:'quit'}]}]:[]),
+    {label:'File',submenu:[item('New Note','new','CmdOrCtrl+N'),item('Daily Scratchpad','daily','CmdOrCtrl+Shift+D'),item('Import Text Files…','import','CmdOrCtrl+O'),{type:'separator'},item('Save Now','flush','CmdOrCtrl+S'),item('Export Note…','export','CmdOrCtrl+Shift+S'),item('Export All Notes…','exportAll'),item('Back Up Library','backup'),{type:'separator'},item('Close Tab','close','CmdOrCtrl+W'),...(process.platform==='darwin'?[]:[item('Settings…','settings','CmdOrCtrl+,')]),{role:'quit'}]},
     {label:'Edit',submenu:[item('Undo','undo','CmdOrCtrl+Z'),item('Redo','redo','CmdOrCtrl+Shift+Z'),{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'},{type:'separator'},item('Find / Replace','find','CmdOrCtrl+F'),item('Search All Notes','search','CmdOrCtrl+Shift+F')]},
-    {label:'View',submenu:[item('Toggle Sidebar','sidebar','CmdOrCtrl+\\'),item('Distraction-free Mode','focus','CmdOrCtrl+Shift+Enter'),item('Markdown Preview','preview','CmdOrCtrl+Shift+P'),item('Word Wrap','wrap'),item('Line Numbers','lines'),{type:'separator'},item('Larger Text','larger','CmdOrCtrl+='),item('Smaller Text','smaller','CmdOrCtrl+-'),item('Appearance…','settings','CmdOrCtrl+,'),{type:'separator'},{role:'togglefullscreen'}]},
+    {label:'View',submenu:[item('Toggle Sidebar','sidebar','CmdOrCtrl+\\'),item('Distraction-free Mode','focus','CmdOrCtrl+Shift+Enter'),item('Markdown Preview','preview','CmdOrCtrl+Shift+P'),item('Word Wrap','wrap'),item('Line Numbers','lines'),{type:'separator'},item('Larger Text','larger','CmdOrCtrl+='),item('Smaller Text','smaller','CmdOrCtrl+-'),{type:'separator'},{role:'togglefullscreen'}]},
     {label:'Note',submenu:[item('New Subnote','newSubnote'),item('Move Under Note…','reparent'),{type:'separator'},item('Rename…','rename'),item('Pin / Unpin','pin'),item('Move to Group…','move'),item('Insert Note Link…','link'),item('Version History','history'),{type:'separator'},item('Archive Note','archive'),item('Move to Trash','trash')]},
     {label:'Window',submenu:[{role:'minimize'},{role:'zoom'},...(process.platform==='darwin'?[{role:'front'}]:[])]},
     {label:'Help',submenu:[item('Welcome & Shortcuts','help'),item('Check for Updates…','updates'),item('About Slate','about'),item('Open Library Folder','showData')]}
@@ -117,6 +117,20 @@ function createWindow(){
   win.on('close',event=>{if(!allowClose){event.preventDefault();requestClose('quit');}});
 }
 function own(event){if(event.sender!==win?.webContents)throw new Error('Unknown window.');}
+async function confirmLibraryFolder(directory,current){
+  const hasLibrary=library.hasLibraryDatabase(directory);
+  const {response}=await dialog.showMessageBox(win,hasLibrary?{
+    type:'warning',title:'Change library folder',message:'Open a different Slate library?',
+    detail:`Slate will open the library in ${directory}. Your current notes stay in ${current}. To copy your notes instead, choose a new folder or use Migrate existing notes for a blank Slate library.`,
+    buttons:['Open library','Cancel'],defaultId:0,cancelId:1,noLink:true
+  }:{
+    type:'warning',title:'Change library folder',message:'Use this folder for your notes?',
+    detail:`Slate will use ${directory}.\n\nMigrate notes copies your notes, images, history, and backups. Start empty creates a separate library. Either way, your original library stays in ${current}.`,
+    buttons:['Migrate notes','Start empty','Cancel'],defaultId:0,cancelId:2,noLink:true
+  });
+  if(hasLibrary)return response===0?'open':null;
+  return ['migrate','empty'][response];
+}
 function registerIPC(){
   ipcMain.handle('load',e=>{own(e);if(!updateCheckStarted){updateCheckStarted=true;setImmediate(()=>updates.check());}const dataPath=path.dirname(store.path);return {state:store.state,dataPath,recovery:library.recoveryFolder(profile,dataPath,documentsLibrary),backupError:lastBackupError};});
   ipcMain.handle('updates',(e,action)=>{own(e);if(action==='get')return updates.snapshot();if(action==='check')return updates.check();if(action==='download')return updates.download();if(action==='install')return updates.requestInstall();throw new Error('Unknown update action.');});
@@ -136,7 +150,7 @@ function registerIPC(){
     if(mode==='recover'){
       const recovery=library.recoveryFolder(profile,current,documentsLibrary);
       if(!recovery)throw new Error('The previous library is unavailable. Use Choose folder to find it.');
-      requestClose('library',{directory:recovery.directory,mode:'recover'});
+      requestClose('library',{directory:recovery.directory,mode:'open'});
       return;
     }
     choosingLibrary=true;
@@ -148,7 +162,9 @@ function registerIPC(){
       if(choice.canceled||!choice.filePaths[0]||win.isDestroyed()||!e.senderFrame||e.senderFrame!==frame)return;
       const directory=library.resolveFolder(choice.filePaths[0]);
       if(!path.relative(current,directory))return;
-      requestClose('library',{directory,mode});
+      const operation=migrate?'migrate':await confirmLibraryFolder(directory,current);
+      if(!operation||win.isDestroyed()||!e.senderFrame||e.senderFrame!==frame)return;
+      requestClose('library',{directory,mode:operation});
     }finally{choosingLibrary=false;}
   });
   ipcMain.handle('external',(e,url)=>{own(e);if(typeof url==='string'&&/^https?:\/\//i.test(url))return shell.openExternal(url);throw new Error('Only web links can open in the browser.');});

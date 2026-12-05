@@ -89,7 +89,9 @@ New installations store notes in **Documents → Slate**. Slate finds Documents 
 
 Use **Help → Open library folder** for the actual location. Replacing the application files does not remove your notes. The library is a local SQLite database; Slate does not encrypt it.
 
-In **Appearance and settings → Library storage**, **Choose folder…** copies the current library to a new folder or opens an existing Slate library. Use **Open previous library** or **Open default library** to get back to a known library. **Migrate existing notes…** can also reuse a folder initialized with a blank Slate library. Slate keeps that folder’s old database and backups in a `Previous Slate library …` subfolder. Both migration paths leave the source intact. If the selected drive becomes unavailable, Slate offers to retry, open the default folder, or choose another folder.
+Open **File → Settings…** or use the sidebar gear. **General** holds the color theme, **Editor** holds writing preferences, and **Library** holds storage and backups.
+
+In **Settings → Library**, **Choose folder…** asks whether to migrate your notes or start empty when you select a new folder. It asks before opening a different existing library. Use **Open previous library** or **Open default library** to get back to a known library. **Migrate existing notes…** can also reuse a folder initialized with a blank Slate library. Slate keeps that folder’s old database and backups in a `Previous Slate library …` subfolder. Both migration paths leave the source intact. If the selected drive becomes unavailable, Slate offers to retry, open the default folder, or choose another folder.
 
 **Saved locally** means the database has acknowledged the write. Normal closing waits for pending writes. If storage fails, the app stays open, keeps pending text visible, and offers Retry and export. Forced termination can lose input still marked Saving.
 
@@ -115,7 +117,7 @@ Use Command instead of Ctrl on macOS.
 | Import files | Ctrl O |
 | Export current note | Ctrl Shift S |
 | Flush pending changes | Ctrl S |
-| Appearance | Ctrl , |
+| Settings | Ctrl , |
 | Markdown preview | Ctrl Shift P |
 | Daily scratchpad | Ctrl Shift D |
 | Distraction-free mode | Ctrl Shift Enter |

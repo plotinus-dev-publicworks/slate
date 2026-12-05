@@ -75,8 +75,8 @@ async function quit(){const done=app.waitForEvent('close');await page.getByRole(
     await page.keyboard.press('Control+f');await page.getByRole('textbox',{name:'Find in note',exact:true}).fill('rosemary');await page.getByRole('textbox',{name:'Replace with',exact:true}).fill('basil');await page.getByRole('button',{name:'All',exact:true}).click();await saved();
     state=await getState();assert.ok(readRevision(state,gardenId).text.includes('basil'));await page.getByRole('button',{name:'Close find',exact:true}).click();
     console.log('PASS Markdown rendering and transactional find/replace');
-    await page.getByRole('button',{name:'Appearance and settings',exact:true}).click();await page.getByRole('button',{name:'Paper',exact:true}).click();
-    await page.getByLabel('Writing font').selectOption('mono');await page.getByRole('button',{name:'Close dialog',exact:true}).click();await saved();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Paper',exact:true}).click();
+    await page.getByRole('tab',{name:'Editor',exact:true}).click();await page.getByLabel('Writing font').selectOption('mono');await page.getByRole('button',{name:'Close dialog',exact:true}).click();await saved();
     assert.ok(await page.locator('.app.theme-paper').count());
     // Hold a separate SQLite write lock to exercise optimistic state, error visibility and retry.
     const lock=new DatabaseSync(join(data,'library.sqlite'));lock.exec('BEGIN IMMEDIATE');
@@ -106,7 +106,7 @@ async function quit(){const done=app.waitForEvent('close');await page.getByRole(
     console.log('PASS normal close/reopen restores text, tab order, cursor, folders and theme');
     await page.keyboard.press('Control+z');await saved();state=await getState();assert.ok(!readRevision(state,gardenId).text.includes('survives a storage retry'));
     await page.keyboard.press('Control+Shift+z');await saved();console.log('PASS persistent undo/redo after process restart');
-    await page.getByRole('button',{name:'Appearance and settings',exact:true}).click();await page.getByRole('button',{name:'Midnight',exact:true}).click();await page.getByLabel('Writing font').selectOption('sans');await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Midnight',exact:true}).click();await page.getByRole('tab',{name:'Editor',exact:true}).click();await page.getByLabel('Writing font').selectOption('sans');await page.getByRole('button',{name:'Close dialog',exact:true}).click();
     await page.getByTestId('note-editor').press('Control+Home');await saved();await page.getByRole('button',{name:'Search all notes',exact:true}).click();await page.getByRole('button',{name:'Close search',exact:true}).click();await page.getByTestId('note-editor').click();
     await page.screenshot({path:join(root,'test-results','slate-desktop.png')});
     assert.deepEqual(errors,[]);console.log('PASS no renderer errors; screenshot saved');
