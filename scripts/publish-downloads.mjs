@@ -12,7 +12,7 @@ if(process.argv.length!==3||(!checkOnly&&!/^v\d+\.\d+\.\d+$/.test(command||'')))
 function api(endpoint,body){return JSON.parse(execFileSync('gh',['api',endpoint,...(body?['--method','POST','--input','-']:[])],{input:body?JSON.stringify(body):undefined,encoding:'utf8',stdio:['pipe','pipe','pipe']})||'null');}
 // Repository IDs survive transfers. Resolve the current names before any release operation.
 const sourceRepo=api(`repositories/${sourceRepositoryId}`);
-if(sourceRepo.id!==sourceRepositoryId||sourceRepo.private!==true)throw new Error('The Slate source repository must be private and readable.');
+if(sourceRepo.id!==sourceRepositoryId||typeof sourceRepo.private!=='boolean')throw new Error('The Slate source repository must be readable.');
 const downloadsRepo=api(`repositories/${downloadsRepositoryId}`);
 if(downloadsRepo.id!==downloadsRepositoryId||downloadsRepo.private!==false||!downloadsRepo.permissions?.push)throw new Error('The Slate downloads repository must be public and writable.');
 const source=sourceRepo.full_name;
@@ -20,18 +20,21 @@ const target=downloadsRepo.full_name;
 const workflowPath=`repos/${target}/actions/workflows/publish.yml`;
 if(api(workflowPath).state!=='active')throw new Error(`The Publish downloads workflow is not active in ${target}.`);
 if(checkOnly){
-  console.log(`Private source readable: ${source}`);
+  console.log(`${sourceRepo.private?'Private':'Public'} source readable: ${source}`);
   console.log(`Public downloads writable and publish workflow active: ${target}`);
   process.exit(0);
 }
 
 const tag=command,version=tag.slice(1),requestId=randomUUID();
-const release=api(`repos/${source}/releases/tags/${tag}`);if(release.draft||release.prerelease)throw new Error('Build and publish the stable private release first');
+const release=api(`repos/${source}/releases/tags/${tag}`);if(release.draft||release.prerelease)throw new Error('Build and publish the stable source release first');
 const names=[`Slate-${version}-Setup-x64.exe`,`Slate-${version}-Setup-x64.exe.blockmap`,`Slate-${version}-x86_64.AppImage`,`Slate-${version}-x64.tar.gz`,'latest.yml','latest-linux.yml'];
-const token=process.env.GH_TOKEN||process.env.GITHUB_TOKEN||execFileSync('gh',['auth','token'],{encoding:'utf8'}).trim();if(/[\r\n"\\]/.test(token))throw new Error('Invalid gh credential format');
+const token=sourceRepo.private?(process.env.GH_TOKEN||process.env.GITHUB_TOKEN||execFileSync('gh',['auth','token'],{encoding:'utf8'}).trim()):null;
+if(token&&/[\r\n"\\]/.test(token))throw new Error('Invalid gh credential format');
 const files=names.map(name=>{
   const asset=release.assets.find(asset=>asset.name===name);if(!asset||asset.state!=='uploaded'||!/^sha256:[a-f0-9]{64}$/.test(asset.digest||''))throw new Error(`Missing verified release asset: ${name}`);
-  const headers=execFileSync('curl',['--silent','--show-error','--max-time','30','--dump-header','-','--output','/dev/null','--config','-',asset.url],{input:`header = "Authorization: Bearer ${token}"\nheader = "Accept: application/octet-stream"\n`,encoding:'utf8',stdio:['pipe','pipe','pipe']});
+  const endpoint=sourceRepo.private?asset.url:`https://github.com/${source}/releases/download/${tag}/${name}`;
+  const config=token?`header = "Authorization: Bearer ${token}"\nheader = "Accept: application/octet-stream"\n`:undefined;
+  const headers=execFileSync('curl',['--silent','--show-error','--max-time','30','--proto','=https','--dump-header','-','--output','/dev/null',...(config?['--config','-']:[]),endpoint],{input:config,encoding:'utf8',stdio:['pipe','pipe','pipe']});
   const url=headers.match(/^location:\s*(.+)$/im)?.[1]?.trim();
   if(!url||!['release-assets.githubusercontent.com','objects.githubusercontent.com'].includes(new URL(url).hostname))throw new Error(`No supported temporary download link for ${name}`);
   return {name,size:asset.size,sha256:asset.digest.slice(7),url};

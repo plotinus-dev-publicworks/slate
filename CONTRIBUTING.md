@@ -29,3 +29,9 @@ Keep the opening finite and frozen after it finishes; only writing repeats. Each
 Read [docs/updates.md](docs/updates.md) before changing the updater or close handshake. `npm run test:updates:desktop` exercises a deterministic unpackaged fixture, including deliberate save and backup failures. That fixture cannot be enabled in a packaged app.
 
 For an opt-in check against a published public release, set `SLATE_OLD_APPIMAGE` to an older updater-enabled AppImage. Save the public release API response to `test-results/expected-public-update.json`, then run `node tests/released-update.cjs` on a Linux desktop. It copies the old image into a disposable directory, downloads through the real updater, installs, and verifies the new binary digest plus note, tab, preference, and backup preservation. It never uses the normal library.
+
+## Build and publish
+
+Build on the target operating system with `npm run package` for Linux, `npm run package:win` for Windows, or `npm run package:mac` for macOS. Outputs go to `release/`.
+
+For a release, create `docs/releases/<tag>.md`, match the package version to the tag, and run **Build release** from GitHub Actions. After the Windows and Linux builds pass, check access with `npm run publish:downloads -- --check` and publish with `npm run publish:downloads -- <tag>`. The publisher works with either source repository visibility and transfers the approved packages and updater metadata to `slate-downloads`. Run **Verify published update** after publication. Older installers still depend on the redirect from `BC-works/slate-downloads`.

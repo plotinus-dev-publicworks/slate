@@ -1,5 +1,5 @@
 import React,{useEffect,useLayoutEffect,useRef,useState,useMemo} from 'react';
-import {Plus,Search,PanelLeft,Settings,ChevronDown,ChevronRight,ChevronLeft,Folder,FolderPlus,FileText,X,Pin,Archive,Trash2,MoreHorizontal,Check,Loader2,ShieldCheck,ArrowUpRight,ArrowLeft,Minus,Square,Maximize2,History,Link2,Eye,PenLine,Copy,Type,ArrowDown,ArrowUp,RotateCcw,CheckCheck,ExternalLink,HardDrive,CalendarDays,BookOpen,Download,CornerDownLeft,AlertCircle,Focus} from 'lucide-react';
+import {Plus,Search,PanelLeft,Settings,ChevronDown,ChevronRight,ChevronLeft,Folder,FolderPlus,FileText,X,Pin,Archive,Trash2,MoreHorizontal,Check,Loader2,ShieldCheck,ArrowUpRight,ArrowLeft,Minus,Square,Maximize2,History,Link2,Eye,PenLine,Copy,Type,ArrowDown,ArrowUp,RotateCcw,CheckCheck,ExternalLink,HardDrive,CalendarDays,BookOpen,Download,CornerDownLeft,AlertCircle,Focus,Moon,Sun} from 'lucide-react';
 import {marked} from 'marked';
 import DOMPurify from 'dompurify';
 import {useLibrary} from './state.js';
@@ -183,7 +183,13 @@ export default function App(){
           <section className="notes-section" aria-label="Recent notes"><div className="section-heading"><button className="section-toggle" onClick={()=>scope('recent')}><ChevronDown size={15}/><span>Recent notes</span></button><span className="section-count">{rootCounts.recent}</span></div>
           <VirtualList className="note-list compact-note-list" items={recent} rowHeight={recentRowHeight} style={{'--recent-row-height':`${recentRowHeight}px`}} renderItem={entry=>noteRow(entry,true)} external/>{!recent.length&&<div className="empty-list"><p>{groupScope?'No unpinned notes in this group.':'No recent notes.'}</p>{groupScope&&<button className="text-button" onClick={()=>command('NEW',{groupId:groupScope.id})}>New note in group <Plus size={15}/></button>}</div>}</section>
         </div>
-        <div className="sidebar-bottom"><button className={collection?.kind==='archive'?'active':''} onClick={()=>command('COLLECTION',{kind:'archive'})}><Archive size={14}/><span>Archive</span>{counts.archive>0&&<span className="count">{counts.archive}</span>}</button><button className={collection?.kind==='trash'?'active':''} onClick={()=>command('COLLECTION',{kind:'trash'})}><Trash2 size={14}/><span>Trash</span>{counts.trash>0&&<span className="count">{counts.trash}</span>}</button><SidebarUpdate updates={updates} run={runUpdate}/><div className="sidebar-footer"><span><HardDrive size={12}/>On this device</span><IconButton label="Settings" onClick={()=>action('settings')}><Settings size={16}/></IconButton></div></div>
+        <div className="sidebar-bottom">
+          <div className="sidebar-theme" role="group" aria-label="Quick appearance">
+            <IconButton type="button" label="Paper theme" aria-pressed={s.prefs.theme==='paper'} onClick={()=>command('PREF',{theme:'paper'})}><Sun size={15}/></IconButton>
+            <IconButton type="button" label="Midnight theme" aria-pressed={s.prefs.theme==='dark'} onClick={()=>command('PREF',{theme:'dark'})}><Moon size={15}/></IconButton>
+          </div>
+          <button className={collection?.kind==='archive'?'active':''} onClick={()=>command('COLLECTION',{kind:'archive'})}><Archive size={14}/><span>Archive</span>{counts.archive>0&&<span className="count">{counts.archive}</span>}</button><button className={collection?.kind==='trash'?'active':''} onClick={()=>command('COLLECTION',{kind:'trash'})}><Trash2 size={14}/><span>Trash</span>{counts.trash>0&&<span className="count">{counts.trash}</span>}</button><SidebarUpdate updates={updates} run={runUpdate}/><div className="sidebar-footer"><span><HardDrive size={12}/>On this device</span><IconButton label="Settings" onClick={()=>action('settings')}><Settings size={16}/></IconButton></div>
+        </div>
         <div className="sidebar-resizer" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))command('SIDEBAR',{sidebarWidth:e.clientX});}}/>
       </aside>}
       <main className="workspace">

@@ -1,6 +1,6 @@
 # Slate update semantics
 
-This contract was defined before updater implementation and extended by [the 1.3 model](changes-1.3.md) and superseded for download/install policy by [the 1.6 model](changes-1.6.md). It extends the existing library contract without adding fields to the note database. Stable public downloads live in `plotinus-dev-publicworks/slate-downloads`; source and development history remain in private `plotinus-dev-publicworks/slate`.
+This contract was defined before updater implementation and extended by [the 1.3 model](changes-1.3.md) and superseded for download/install policy by [the 1.6 model](changes-1.6.md). It extends the existing library contract without adding fields to the note database. Stable public downloads live in `plotinus-dev-publicworks/slate-downloads`. The source repository, `plotinus-dev-publicworks/slate`, builds and stages the assets independently of its visibility.
 
 ## State and derivation
 
@@ -43,7 +43,7 @@ This contract was defined before updater implementation and extended by [the 1.3
 5. Checks never start downloads. Verified downloads never start installation. Explicit Download update and Restart to update actions cross those boundaries. Ordinary quit never installs a ready package, and failed preparation requires another explicit restart request.
 6. Equal/older/prerelease versions are not installed by the stable channel. Windows code-signing behavior remains the updater's default; current development packages are unsigned and rely on the HTTPS feed and package integrity checks.
 7. Download/update failure does not mutate the library, clear pending text, or remove the working app.
-8. The public repository receives only public distribution artifacts, update metadata, checksums, release descriptions and its own small publishing workflow. Never upload the private source archive or Git history.
+8. The downloads repository receives only public distribution artifacts, update metadata, checksums, release descriptions and its own small publishing workflow. Source archives and Git history belong to the source repository.
 9. One published version is immutable. Both platform manifests and their exact referenced binaries are staged before publication. SHA-512 update metadata and SHA-256 download checksums are generated from the same files.
 
 ## Effects, nondeterminism and reconciliation
@@ -53,7 +53,7 @@ This contract was defined before updater implementation and extended by [the 1.3
 - Offline startup produces a visible update error accessible from Help without blocking writing. No note content is included in update requests. A verified already-downloaded package can be installed offline after normal flush/backup.
 - Closing finalizes text composition before flushing. A save failure cancels the exact close intent, allowing the existing save Retry and export controls to work. Concurrent further editing is disabled once the renderer enters its closing overlay.
 - SHA/checksum failure is a download failure. The OS can still reject an installer or lose power after handoff; application-managed atomic replacement is delegated to NSIS/AppImage rather than claimed as an in-process guarantee. Backups provide recovery, not a promise of automatic rollback.
-- GitHub API authorization for source and public publishing is separate. The release operator uses its existing GitHub connection to pass short-lived download capabilities for approved binary assets into the public publishing workflow. No persistent cross-repository token is embedded in the app or public repository. Expired capabilities fail the draft publication; rerunning the operator obtains fresh URLs. Already published versions with different bytes reject.
+- GitHub API authorization for source and public publishing is separate. The release operator passes short-lived download capabilities for approved binary assets into the downloads workflow. Private source assets use the authenticated release-asset API. Public source assets use their unauthenticated download redirect. No persistent cross-repository token is embedded in the app or downloads repository. Expired capabilities fail the draft publication. Rerunning the operator obtains fresh URLs. Already published versions with different bytes reject.
 - A new draft may have no Git tag reference until publication. A 404 from the tag endpoint alone does not prove the release is absent; draft reconciliation lists releases and matches the declared tag before deciding to create another draft.
 - Only published stable versions are offered. Builds, source commits and drafts never trigger an app update. Publishing is a deliberate release step after checks.
 

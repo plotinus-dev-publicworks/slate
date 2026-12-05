@@ -39,6 +39,7 @@ All user mutations enter one ordered command queue. One accepted command is one 
 - `GROUP_NEW`/`GROUP_RENAME`: require nonempty unique normalized names. Rename is idempotent for an unchanged value. Conflicting names reject; disjoint nonconflicting renames commute.
 - `GROUP_DELETE`: reassign all members, including archived/trashed notes, to ungrouped; remove group; repair its sidebar scope. Idempotent. Does not delete notes.
 - `SIDEBAR`, `PREF`, `FIND`, `WINDOW`: validated absolute setters, idempotent for unchanged values; independent field setters commute.
+- The sidebar theme buttons set the existing `PREF.theme` to Paper or Midnight. Their pressed state comes from the saved preference, so neither is pressed in Forest or System. They use the same ordered save path as Settings. Repeating one choice adds no change, and alternating choices leaves the last one selected. Switching themes changes presentation while preserving note and workspace state.
 - `COLLECTION`: open/switch/close a Trash or Archive workspace view, or change its search query. Opening a note or selecting a normal sidebar scope closes it. These navigation actions are order-dependent; collapse and resize do not affect the collection. Membership is derived from note lifecycle.
 
 Menus, buttons and shortcuts dispatch these same transitions. App shortcuts have one routing function in `core/shortcuts.mjs`. Native Electron input is intercepted before menu/editor handling. The fallback DOM handler respects `defaultPrevented`. CodeMirror has no independent document-history extension.
