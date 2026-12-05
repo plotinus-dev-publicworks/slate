@@ -30,7 +30,7 @@
     "@codemirror/search": "^6.6.0",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.38.8",
-    "dompurify": "^3.3.0",
+    "dompurify": "^3.5.1",
     "electron-updater": "^6.8.11",
     "lucide-react": "^0.468.0",
     "marked": "^17.0.0",
@@ -110,5 +110,8 @@
   "homepage": "https://github.com/plotinus-dev-publicworks/slate#readme",
   "bugs": {
     "url": "https://github.com/plotinus-dev-publicworks/slate/issues"
+  },
+  "overrides": {
+    "tar": "^8.1.3"
   }
 }
