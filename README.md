@@ -6,6 +6,26 @@ Slate is a local desktop notebook with tabs for your top-level notes and a separ
 
 ![Slate in Paper theme with top-level tabs, a project's page tabs, and its expanded sidebar tree](docs/media/slate-desktop.png)
 
+## Why Slate is more than a notepad
+
+Start with a trip plan. As it grows, put the route, packing list, and field notes in their own page tabs under the plan. Each page is an editable note with its own history. Switch projects or close Slate, and when you come back the plan opens to the page you left on.
+
+You can also change your mind without losing an earlier draft. Undo a paragraph, write a different version, then reopen Slate. The first draft is still available in **Version history**.
+
+![Desktop writing workflows compared across Slate, Sublime Text, Obsidian, and OneNote. The comparison covers how each app organizes work and helps you resume or recover it.](docs/media/slate-workflow-comparison.png)
+
+<details>
+<summary>Comparison as text and sources</summary>
+
+| App | How you organize | How you resume and recover |
+| --- | --- | --- |
+| **Slate** | Top-level notes with their own page tabs. | Reopens your workspace and keeps alternate drafts in version history. [Slate behavior](docs/semantics.md) |
+| **Sublime Text** | Files in tabs and project workspaces. | Hot Exit preserves unsaved buffers across sessions. [Projects](https://www.sublimetext.com/docs/projects.html) · [Hot Exit](https://www.sublimetext.com/blog/articles/sublime-text-2-build-2126) |
+| **Obsidian** | Local Markdown vaults and file tabs. | Restores tab layouts and takes periodic File Recovery snapshots. [Data storage](https://obsidian.md/help/data-storage) · [Tabs](https://obsidian.md/help/tabs) · [File Recovery](https://obsidian.md/help/plugins/file-recovery) |
+| **OneNote for Windows** | Notebooks, sections, pages, and subpages. | Opens the last notebook and page. Page Versions lists earlier copies. [Navigation](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/navigate-your-notes-with-onenote) · [Subpages](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/create-a-subpage-in-onenote) · [Page Versions](https://support.microsoft.com/en-us/onenote/resolve-the-0xe0000025-file-too-large-error-in-onenote) |
+
+</details>
+
 ## Features
 
 - **Give any note its own pages.** Keep a project overview and its drafts, research, or checklists under one top-level tab. Each subnote has its own text and history, can contain further subnotes, and has a place in the sidebar tree.
