@@ -46,7 +46,7 @@ Results appear in `test-results/memory-<name>.json`. CI runs the optimized funct
 
 ## Windows startup and memory
 
-Enable **Measure startup and memory on the packaged Windows build** when dispatching **Build release**. The workflow records results in its summary and uploads the raw measurements as the `windows-performance` artifact.
+The optional Windows benchmark in **Build release** records results in the workflow summary and uploads the raw measurements as the `windows-performance` artifact.
 
 For a local measurement on Windows, build or install Slate and run:
 

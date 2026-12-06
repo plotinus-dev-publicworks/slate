@@ -66,6 +66,6 @@ npm ci
 npm start
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, builds, and releases. Report issues on [GitHub](https://github.com/plotinus-dev-publicworks/slate/issues).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for tests and local builds. Report issues on [GitHub](https://github.com/plotinus-dev-publicworks/slate/issues).
 
 [MIT License](LICENSE)
