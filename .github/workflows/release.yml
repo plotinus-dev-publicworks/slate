@@ -10,6 +10,10 @@ on:
         description: Sign Windows binaries with the configured publisher
         type: boolean
         default: false
+      benchmark_windows:
+        description: Measure startup and memory on the packaged Windows build
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -139,6 +143,16 @@ jobs:
         run: ./scripts/verify-windows-signature.ps1 -Version $env:SLATE_VERSION -Publisher $env:SLATE_SIGNING_PUBLISHER
       - name: Install the Windows package and check for updates
         run: node tests/windows-installed-update.cjs
+      - name: Benchmark Windows startup and memory
+        if: inputs.benchmark_windows
+        run: node tests/windows-performance.cjs
+      - uses: actions/upload-artifact@v4
+        if: inputs.benchmark_windows
+        with:
+          name: windows-performance
+          path: test-results/windows-performance.*
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: release-win

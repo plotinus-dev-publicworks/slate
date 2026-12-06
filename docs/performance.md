@@ -19,7 +19,7 @@ The disposable fixture has 1,224 notes: 1,200 ordinary notes and 24 notes with a
 
 The search workload used approximately **26% less proportional process memory** than the mean of the two baseline runs. The complete result list remains accessible: the regression test navigates beyond the first 100 matches, verifies the selected accessible row exists, and opens it by immutable note ID. Cursor/edit input, normal close, storage failure/retry, backups, history, and updater checks are also exercised.
 
-The baseline range comprises two runs. The final optimized numbers are one release-candidate run; an earlier implementation repeat showed the same direction of improvement. This is a synthetic large-library workload, not a promise of a particular percentage on another machine. Electron's fixed runtime footprint remains, and gains for a nearly empty library may be modest. Windows desktop memory has not been measured.
+The baseline range comprises two runs. The final optimized numbers are one release-candidate run; an earlier implementation repeat showed the same direction of improvement. This is a synthetic large-library workload, not a promise of a particular percentage on another machine. Electron's fixed runtime footprint remains, and gains for a nearly empty library may be modest. See the separate Windows workload below.
 
 Raw observations: [baseline 1](performance/1.5-before-1.json), [baseline 2](performance/1.5-before-2.json), [release candidate](performance/1.5-after.json).
 
@@ -43,3 +43,17 @@ node scripts/benchmark-model.mjs
 ```
 
 Results appear in `test-results/memory-<name>.json`. CI runs the optimized functional workload and preserves its measurements; it does not enforce a fragile timing or whole-process RAM threshold. Semantic equivalence, cache budgets, compact commands, bounded DOM rows, and offscreen selection are asserted.
+
+## Windows startup and memory
+
+Enable **Measure startup and memory on the packaged Windows build** when dispatching **Build release**. The workflow records results in its summary and uploads the raw measurements as the `windows-performance` artifact.
+
+For a local measurement on Windows, build or install Slate and run:
+
+```powershell
+node tests/windows-performance.cjs
+# Or use an installed build
+node tests/windows-performance.cjs 'C:/path/to/Slate.exe'
+```
+
+The benchmark alternates five new processes per scenario. One scenario has a new library and the other has 1,224 notes, including 24 large notes with edit history. Each launch uses a fresh disposable profile. Startup means launch to the visible editor as observed through Playwright. Memory is sampled four seconds later from Electron's Windows process metrics, without forced JavaScript garbage collection. The working set can count shared pages more than once. Private committed memory is a separate measure. The JSON and Markdown reports are written under `test-results/`.
