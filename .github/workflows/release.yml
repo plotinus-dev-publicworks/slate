@@ -6,6 +6,10 @@ on:
       tag:
         description: Existing version tag to build and publish
         required: true
+      sign_windows:
+        description: Sign Windows binaries with the configured publisher
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,17 +19,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  package:
-    name: Build (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux
-          - os: windows-latest
-            platform: win
-    runs-on: ${{ matrix.os }}
+  package-linux:
+    name: Build (linux)
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       RELEASE_TAG: ${{ inputs.tag }}
@@ -50,12 +46,10 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Install Linux desktop test dependencies
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb ffmpeg libgtk-3-0 libnss3 libgbm1 libasound2t64
       - name: Test the Linux desktop app
-        if: runner.os == 'Linux'
         run: |
           xvfb-run -a npm run test:desktop
           xvfb-run -a npm run test:updates:desktop
@@ -65,37 +59,22 @@ jobs:
           xvfb-run -a npm run test:subnotes:desktop
           xvfb-run -a npm run test:clipboard:desktop
           xvfb-run -a node tests/library-desktop.cjs
-      - name: Test Windows library folder selection and migration
-        if: runner.os == 'Windows'
-        run: node tests/library-desktop.cjs
-      - name: Package the desktop app
-        if: runner.os == 'Windows'
-        run: |
-          npm exec -- electron-builder --win --x64 --publish never
-          node scripts/verify-windows-icon.mjs
-      - name: Install the Windows package and check for updates
-        if: runner.os == 'Windows'
-        run: node tests/windows-installed-update.cjs
       - name: Package Linux downloads
-        if: runner.os == 'Linux'
         run: |
           npm exec -- electron-builder --linux AppImage --x64 --publish never
           tar -czf "release/Slate-${SLATE_VERSION}-x64.tar.gz" --transform='s,^linux-unpacked,Slate,' -C release linux-unpacked
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.platform }}
+          name: release-linux
           path: |
-            release/Slate-*.exe
-            release/Slate-*.exe.blockmap
             release/Slate-*.AppImage
             release/Slate-*.tar.gz
-            release/latest.yml
             release/latest-linux.yml
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
       - name: Preserve desktop test results
-        if: always() && runner.os == 'Linux'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: desktop-test-results
@@ -103,9 +82,77 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  package-windows:
+    name: Build (win)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    environment: windows-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      SLATE_SIGN_WINDOWS: ${{ inputs.sign_windows || vars.SLATE_REQUIRE_WINDOWS_SIGNATURE == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Validate version and signing source
+        shell: bash
+        run: |
+          set -eu
+          version=$(node -p "require('./package.json').version")
+          test "v$version" = "$RELEASE_TAG"
+          echo "SLATE_VERSION=$version" >> "$GITHUB_ENV"
+          if test "$SLATE_SIGN_WINDOWS" = true; then
+            test "$GITHUB_REF" = refs/heads/main
+            git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          fi
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Test Windows library folder selection and migration
+        run: node tests/library-desktop.cjs
+      - name: Authenticate to Azure Artifact Signing
+        if: env.SLATE_SIGN_WINDOWS == 'true'
+        uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Package the desktop app
+        env:
+          SLATE_SIGNING_ENDPOINT: ${{ vars.SLATE_SIGNING_ENDPOINT }}
+          SLATE_SIGNING_ACCOUNT: ${{ vars.SLATE_SIGNING_ACCOUNT }}
+          SLATE_SIGNING_PROFILE: ${{ vars.SLATE_SIGNING_PROFILE }}
+          SLATE_SIGNING_PUBLISHER: ${{ vars.SLATE_SIGNING_PUBLISHER }}
+        run: npm run package:win:built
+      - name: Verify Windows signatures before uploading
+        if: env.SLATE_SIGN_WINDOWS == 'true'
+        env:
+          SLATE_SIGNING_PUBLISHER: ${{ vars.SLATE_SIGNING_PUBLISHER }}
+        run: ./scripts/verify-windows-signature.ps1 -Version $env:SLATE_VERSION -Publisher $env:SLATE_SIGNING_PUBLISHER
+      - name: Install the Windows package and check for updates
+        run: node tests/windows-installed-update.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-win
+          path: |
+            release/Slate-*.exe
+            release/Slate-*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   publish:
     name: Publish downloads
-    needs: package
+    needs: [package-linux, package-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
