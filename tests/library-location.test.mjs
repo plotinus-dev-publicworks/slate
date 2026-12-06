@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {basename, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {openLibrary, readLocation, recoveryFolder, saveLocation, startupLocation, switchLibrary} from '../core/library-location.mjs';
+import {openLibrary, previewBackup, readLocation, recoveryFolder, restoreBackup, saveLocation, startupLocation, switchLibrary} from '../core/library-location.mjs';
 import {revision} from '../core/model.mjs';
 
 function fixture(t) {
@@ -193,6 +193,59 @@ test('starting empty is explicit and cannot replace or open an existing library'
     assert.equal(fresh.state.workspace.active, blankId);
   } finally {
     fresh?.close();
+    current.close();
+  }
+});
+
+test('restore opens a copy of the approved snapshot and keeps newer edits in the previous library', t => {
+  const {profile, current, destination} = fixture(t);
+  let restored;
+  try {
+    const at = new Date().toISOString();
+    current.dispatch({type: 'NEW', id: 'in-backup', at, payload: {text: 'Earlier note'}});
+    current.dispatch({type: 'PREF', id: 'backup-theme', at, payload: {theme: 'dark'}});
+    const source = current.backup(join(destination, 'Saved #1%.sqlite')).path;
+    const originalBytes = fs.readFileSync(source);
+    const preview = previewBackup(source, current);
+    assert.equal(preview.noteCount, 2);
+    assert.deepEqual(fs.readdirSync(destination), [basename(source)]);
+    current.dispatch({type: 'NEW', id: 'newer', at, payload: {text: 'Keep newer edits'}});
+    restored = restoreBackup(profile, current, preview);
+    const restoredFolder = dirname(restored.path);
+    assert.equal(readLocation(profile), restoredFolder);
+    assert.equal(revision(restored.state, 'in-backup:n').text, 'Earlier note');
+    assert.equal(restored.state.prefs.theme, 'dark');
+    assert.equal(restored.state.notes['newer:n'], undefined);
+    assert.equal(revision(current.state, 'newer:n').text, 'Keep newer edits');
+    assert.deepEqual(recoveryFolder(profile, restoredFolder), {kind: 'previous', directory: profile});
+    assert.deepEqual(fs.readFileSync(source), originalBytes);
+  } finally {
+    restored?.close();
+    current.close();
+  }
+});
+
+test('restore rejects invalid or changed snapshots and rolls back a failed pointer write', t => {
+  const {profile, current, destination} = fixture(t);
+  try {
+    const invalid = join(destination, 'invalid.sqlite');
+    fs.writeFileSync(invalid, 'not a backup');
+    assert.throws(() => previewBackup(invalid, current), /Could not read a Slate/);
+    assert.throws(() => previewBackup(current.path, current), /Choose a .*backup/);
+
+    const source = current.backup(join(destination, 'backup.sqlite')).path;
+    const preview = previewBackup(source, current);
+    fs.appendFileSync(source, 'changed');
+    assert.throws(() => restoreBackup(profile, current, preview), /backup changed/);
+    assert.equal(readLocation(profile), null);
+
+    const another = current.backup(join(destination, 'another.sqlite')).path;
+    fs.mkdirSync(join(profile, 'library-location.json'));
+    const expected = fs.readdirSync(profile);
+    assert.throws(() => restoreBackup(profile, current, previewBackup(another, current)));
+    assert.deepEqual(fs.readdirSync(profile), expected);
+    assert.ok(fs.existsSync(another));
+  } finally {
     current.close();
   }
 });

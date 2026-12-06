@@ -170,6 +170,31 @@ async function quit() {
     await choose('Choose folder…', original);
     assert.equal((await snapshot()).dataPath, original);
     assert.equal((await snapshot()).state.workspace.active, originalNote);
+
+    const captured = await page.evaluate(() => window.margin.backup());
+    const oldRevisions = Object.keys((await snapshot()).state.revisions).length;
+    await editor().press('Control+End');
+    await page.keyboard.insertText('\nNewer edits stay in the previous library.');
+    await settings();
+    const preview = await choose('Restore from backup…', captured.path, {reload: false, response: 1});
+    assert.deepEqual(preview.buttons, ['Restore copy', 'Cancel']);
+    assert.ok(preview.detail.includes(path.basename(captured.path)));
+    assert.equal((await snapshot()).dataPath, original);
+    const invalid = path.join(temp, 'invalid.sqlite');
+    fs.writeFileSync(invalid, 'not a backup');
+    await choose('Restore from backup…', invalid, {reload: false});
+    await page.getByRole('alert').filter({hasText:'Could not read a Slate'}).waitFor();
+    await choose('Restore from backup…', captured.path);
+    const restored = await snapshot();
+    assert.equal(path.dirname(restored.dataPath), original);
+    assert.equal(Object.keys(restored.state.revisions).length, oldRevisions);
+    assert.doesNotMatch(await editor().innerText(), /Newer edits/);
+    await editor().locator('img[data-slate-attachment]').waitFor();
+    await page.getByRole('status').filter({hasText:'Backup restored.'}).waitFor();
+    await settings();
+    await clickAndReload('Open previous library');
+    assert.match(await editor().innerText(), /Newer edits stay in the previous library/);
+    console.log('PASS guided backup preview, cancellation, invalid backup, image and history restore, and reopening newer edits');
     await quit();
 
     // Reproduce the old blank-folder selection with no previous-folder field.

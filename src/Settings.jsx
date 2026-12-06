@@ -106,6 +106,7 @@ function LibrarySettings({dataPath, recovery, action}) {
     <div className="backup-info">{backups.length ? `Latest backup ${backups[0].name.replace(/^margin-/, '').slice(0, 16).replace('T', ' ')}` : 'Your first backup will appear here.'}</div>
     <div className="settings-buttons">
       <button type="button" className="secondary-button" onClick={async () => { await action('backup'); await refreshBackups(); }}><ShieldCheck size={14}/>Back up now</button>
+      <button type="button" className="secondary-button" disabled={choosing} onClick={() => choose('restore')}><RotateCcw size={14}/>Restore from backup…</button>
       <button type="button" className="text-button" onClick={() => action('showData')}>Open library folder<ArrowUpRight size={13}/></button>
     </div>
   </section>;

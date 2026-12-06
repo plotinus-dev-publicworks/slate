@@ -31,7 +31,7 @@ export function useLibrary(){
   useEffect(()=>{
     if(!window.margin){setError('Open Slate with the desktop launcher to access your local library.');setStatus('error');return;}
     const off=window.margin.onAction(value=>{if(value&&typeof value==='object'&&'backupError'in value)setBackupError(value.backupError);});
-    window.margin.load().then(({state,backupError,dataPath,recovery})=>{for(const r of Object.values(state.revisions))freezeRevision(r);live.current=state;setState(state);setLocation({dataPath,recovery});setBackupError(backupError);setStatus('saved');}).catch(e=>{failure.current=e;setError(e.message);setStatus('error');});
+    window.margin.load().then(({state,backupError,dataPath,recovery,notice})=>{for(const r of Object.values(state.revisions))freezeRevision(r);live.current=state;setState(state);setLocation({dataPath,recovery,notice});setBackupError(backupError);setStatus('saved');}).catch(e=>{failure.current=e;setError(e.message);setStatus('error');});
     return off;
   },[]);
   return {state,live,issue,flush,retry,status,error,backupError,...location};

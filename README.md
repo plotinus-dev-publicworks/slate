@@ -53,6 +53,8 @@ Slate works offline without an account. The library is a local, unencrypted SQLi
 
 New installations store notes in **Documents → Slate**. Use **Settings → Library** to see the active folder, make a backup, or move to another folder. Slate asks whether to copy your notes and history or start with an empty library, and keeps the original library available. Markdown exports with images include a companion image folder. See the [library storage guide](docs/library-location.md).
 
+Use **Restore from backup…** in the Library tab to review a backup and open it as a separate library. **Open previous library** takes you back to your current notes after a restore.
+
 ## Develop
 
 With [Node.js 24 or newer](https://nodejs.org/) installed:

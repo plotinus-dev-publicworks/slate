@@ -34,11 +34,12 @@ const dateText=at=>new Date(at).toLocaleDateString(undefined,{month:'short',day:
 const dayKey=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 
 export default function App(){
-  const {state:s,live,issue,flush,retry,status,error,backupError,dataPath,recovery}=useLibrary();
+  const {state:s,live,issue,flush,retry,status,error,backupError,dataPath,recovery,notice:libraryNotice}=useLibrary();
   const updates=useUpdates();
   const [modal,setModal]=useState(null),[menu,setMenu]=useState(null),[findOpen,setFindOpen]=useState(false),[notice,setNotice]=useState(null),[closing,setClosing]=useState(false),[systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches);
   const editor=useRef(null),rootTabList=useRef(null),actions=useRef(null),noticeTimer=useRef(null),closingRef=useRef(false),frozen=useRef(false);
   const notify=message=>{setNotice(message);clearTimeout(noticeTimer.current);noticeTimer.current=setTimeout(()=>setNotice(null),5500);};
+  useEffect(()=>{if(libraryNotice)notify(libraryNotice);},[libraryNotice]);
   const command=(type,payload)=>{if(frozen.current)return;try{return issue(type,payload);}catch(e){notify(e.message);}};
   const editorCommand=(type,payload,attachments)=>{
     if(frozen.current)return;

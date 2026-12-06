@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {dirname, isAbsolute, join, relative} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {Store} from './store.mjs';
@@ -81,11 +82,11 @@ export function resolveFolder(path) {
   return directory;
 }
 
-function checkExistingLibrary(file, info, inspect) {
+function checkExistingLibrary(file, info, inspect, databasePath = file) {
   if (!info?.isFile()) throw new Error('Choose a folder with an ordinary Slate library file.');
   let db;
   try {
-    db = new DatabaseSync(file, {readOnly: true});
+    db = new DatabaseSync(databasePath, {readOnly: true});
     const row = db.prepare('SELECT payload FROM library WHERE id=1').get();
     const record = JSON.parse(row?.payload);
     if (!Number.isInteger(record.schemaVersion) || typeof record.notes !== 'object' || !record.notes) throw new Error('Invalid library record.');
@@ -98,6 +99,7 @@ function checkExistingLibrary(file, info, inspect) {
 }
 
 const sidecars = ['-wal', '-shm', '-journal'];
+const sameFileVersion = (a, b) => Boolean(a && b && ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'].every(key => a[key] === b[key]));
 function requireUnusedDatabase(file) {
   if (['', ...sidecars].some(suffix => existing(file + suffix))) {
     throw new Error('This folder already contains Slate database files. Choose a different folder to migrate your library.');
@@ -153,6 +155,55 @@ export function openLibrary(folder, {create = false, exclusive = false} = {}) {
   }
 }
 
+function backupFileInfo(file) {
+  const info = existing(file);
+  if (!info?.isFile()) throw new Error('Choose a Slate backup file ending in .sqlite.');
+  if (sidecars.some(suffix => existing(file + suffix))) throw new Error('Choose a closed Slate backup with no pending database files.');
+  return info;
+}
+
+export function previewBackup(file, current) {
+  backupFileInfo(file);
+  const source = fs.realpathSync(file);
+  const info = backupFileInfo(source);
+  if (!relative(current.path, source) || sameFileVersion(info, existing(current.path))) {
+    throw new Error('Choose a backup of the current library.');
+  }
+  const uri = pathToFileURL(source);
+  uri.searchParams.set('immutable', '1');
+  const databasePath = uri.href.replace(/^file:\/\/([^/]+)\//, 'file:////$1/');
+  const noteCount = checkExistingLibrary(source, info, record => {
+    if (record.schemaVersion < 1 || record.schemaVersion > SCHEMA) throw new Error('Unsupported backup version.');
+    return Object.keys(record.notes).length;
+  }, databasePath);
+  return {source, info, noteCount};
+}
+
+export function restoreBackup(profile, current, {source, info}) {
+  const previous = dirname(current.path);
+  const prefix = `Restored Slate library ${new Date().toISOString().slice(0, 10)} `;
+  let directory, candidate;
+  try {
+    if (!sameFileVersion(info, backupFileInfo(source))) throw new Error('The backup changed. Choose it again to review it.');
+    directory = fs.mkdtempSync(join(previous, prefix));
+    const file = join(directory, databaseName);
+    fs.copyFileSync(source, file, fs.constants.COPYFILE_EXCL);
+    if (!sameFileVersion(info, backupFileInfo(source))) throw new Error('The backup changed. Choose it again to review it.');
+    const fd = fs.openSync(file, 'r+');
+    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    checkExistingLibrary(file, existing(file), (_record, db) => {
+      if (db.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok') throw new Error('Backup integrity check failed.');
+    });
+    candidate = openLibrary(directory);
+    saveLocation(profile, directory, previous);
+    return candidate;
+  } catch (error) {
+    candidate?.close();
+    if (directory) try { fs.rmSync(directory, {recursive: true, force: true}); } catch {}
+    throw error;
+  }
+}
+
 export function switchLibrary(profile, current, folder, mode) {
   if (!['open', 'empty', 'migrate'].includes(mode)) throw new Error('Unknown library folder action.');
   const directory = resolveFolder(folder);
@@ -202,7 +253,7 @@ export function switchLibrary(profile, current, folder, mode) {
       if (database) {
         requireClosedDatabase(file);
         const actual = existing(file);
-        if (!actual || ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'].some(key => actual[key] !== database[key])) {
+        if (!sameFileVersion(actual, database)) {
           throw new Error('The destination library changed during migration. Try again.');
         }
         archive = fs.mkdtempSync(join(directory, `Previous Slate library ${new Date().toISOString().slice(0, 10)} `));
