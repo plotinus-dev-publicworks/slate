@@ -57,3 +57,14 @@ node tests/windows-performance.cjs 'C:/path/to/Slate.exe'
 ```
 
 The benchmark alternates five new processes per scenario. One scenario has a new library and the other has 1,224 notes, including 24 large notes with edit history. Each launch uses a fresh disposable profile. Startup means launch to the visible editor as observed through Playwright. Memory is sampled four seconds later from Electron's Windows process metrics, without forced JavaScript garbage collection. The working set can count shared pages more than once. Private committed memory is a separate measure. The JSON and Markdown reports are written under `test-results/`.
+
+### Slate 1.11.0 baseline
+
+GitHub's Windows Server 2025 runner used Electron 42.11.18 and an Intel Xeon 6973P-C with four logical processors. Values are the median followed by the observed range. [Windows benchmark run](https://github.com/plotinus-dev-publicworks/slate/actions/runs/47585944047/job/145880857796)
+
+| Library | Startup (ms) | Private committed memory (MiB) | Summed working set (MiB) |
+| --- | ---: | ---: | ---: |
+| Fresh library | 644 (589–789) | 135.6 (133.5–136.9) | 343.8 (341.5–348.5) |
+| Large library | 1083 (1043–1138) | 219.8 (216.5–241.8) | 409.2 (404.8–423.9) |
+
+The large fixture added 439 ms and 84.2 MiB of private committed memory at the median in this run. Windows file caches remained in their normal operating state.
