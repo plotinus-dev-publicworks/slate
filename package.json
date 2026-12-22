@@ -33,7 +33,7 @@
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.38.8",
     "dompurify": "^3.5.1",
-    "electron-updater": "^6.8.11",
+    "electron-updater": "^6.8.12",
     "lucide-react": "^0.468.0",
     "marked": "^17.0.0",
     "react": "^19.2.0",
@@ -44,7 +44,7 @@
     "@playwright/test": "^1.56.1",
     "@vitejs/plugin-react": "^5.1.0",
     "electron": "^42.0.0",
-    "electron-builder": "^26.0.12",
+    "electron-builder": "^26.18.1",
     "resedit": "1.7.2",
     "vite": "^7.2.0"
   },
@@ -114,6 +114,10 @@
     "url": "https://github.com/plotinus-dev-publicworks/slate/issues"
   },
   "overrides": {
+    "cross-spawn@7": "^7.1.2",
+    "minimatch@>=7 <11": "^11.0.21",
+    "plist@3": "^5.2.2",
+    "semver@7": "$semver",
     "tar": "^8.1.3"
   }
 }
