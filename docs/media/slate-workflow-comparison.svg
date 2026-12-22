@@ -1,92 +1,172 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="728" viewBox="0 0 1120 728"
-     role="img" aria-labelledby="title desc" font-family="Arial, Liberation Sans, sans-serif" fill="#231f1b">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="830" viewBox="0 0 1120 830"
+     role="img" aria-labelledby="title desc" font-family="Arial, Liberation Sans, sans-serif" font-size="25">
   <title id="title">One trail guide, four ways to work</title>
-  <desc id="desc">Slate groups pages in a tab. Sublime Text shows two files side by side.
-    Obsidian links two routes to one Markdown note. OneNote shows a hand-drawn route on a map.</desc>
-  <rect x="1" y="1" width="1118" height="726" rx="20" fill="#faf9f5" stroke="#ded9d1" stroke-width="2"/>
-  <text x="42" y="65" font-size="42" font-weight="bold">One trail guide, four ways to work</text>
-  <rect x="20" y="94" width="1080" height="150" rx="12" fill="#f1e5da"/>
-  <path d="M42 398H1078 M42 552H1078" fill="none" stroke="#dcd6cb" stroke-width="2"/>
+  <desc id="desc">Slate keeps pages and their histories under one tab. Sublime Text edits project files
+    side by side. Obsidian links routes to one tide table. OneNote puts a sketched route beside directions.</desc>
 
-  <g font-size="24">
-    <text x="42" y="143" font-size="31" font-weight="bold" fill="#833b25">Slate</text>
-    <text x="42" y="182">Keep the guide in one tab. Restore an earlier</text>
-    <text x="42" y="214">route without changing the packing list.</text>
-
-    <text x="42" y="295" font-size="31" font-weight="bold">Sublime Text</text>
-    <text x="42" y="334">Check the directions against your field notes</text>
-    <text x="42" y="366">with both files open side by side.</text>
-
-    <text x="42" y="449" font-size="31" font-weight="bold">Obsidian</text>
-    <text x="42" y="488">Link two routes to the same tide table. When</text>
-    <text x="42" y="520">the times change, edit one Markdown file.</text>
-
-    <text x="42" y="603" font-size="31" font-weight="bold">OneNote</text>
-    <text x="42" y="642">Trace the route on a map and jot down</text>
-    <text x="42" y="674">directions beside it on the same page.</text>
+  <!-- A shared trail runs through the header. -->
+  <rect x="1" y="1" width="1118" height="828" rx="18" fill="#faf9f6" stroke="#d9d6cd" stroke-width="2"/>
+  <text x="38" y="57" font-size="39" font-weight="bold" fill="#24241f">One trail guide, four ways to work</text>
+  <g transform="translate(773 12)">
+    <g fill="none" stroke="#dbdcd0" stroke-width="1.6">
+      <path d="M5 22Q37 0 80 15T155 20Q184 11 196 0M23 25Q48 12 78 22T142 31Q179 24 208 4"/>
+      <path d="M130 59Q163 38 196 35T255 15T309 10M151 59Q172 44 204 43T262 21T310 18M175 60Q191 50 211 51T269 28T311 25"/>
+    </g>
+    <path d="M15 48C65 66 94 3 131 13S147 67 197 51S217 12 251 31Q278 46 293 35"
+          fill="none" stroke="#986045" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="7 8"/>
+    <circle cx="15" cy="48" r="6" fill="#faf9f6" stroke="#955339" stroke-width="3.5"/>
+    <path d="M293 37Q279 21 279 15a14 14 0 0 1 28 0Q307 21 293 37" fill="#994527"/>
+    <circle cx="293" cy="15" r="5" fill="#fffbf4"/>
   </g>
 
-  <!-- A main tab and the pages that belong to it. -->
-  <g transform="translate(607 117)" font-size="20" text-anchor="middle">
-    <rect width="471" height="43" rx="7" fill="#ded4c9"/>
-    <rect width="231" height="43" rx="7" fill="#fffdf9"/>
-    <text x="115" y="29" font-weight="bold">Coastal trail guide</text>
-    <text x="348" y="29" fill="#59524a">Reading list</text>
-    <path d="M115 43v16M0 59h471" stroke="#9d4325" stroke-width="3"/>
-    <g fill="#faf6ef" stroke="#d5c4b1" stroke-width="1.5">
-      <rect y="67" width="142" height="40" rx="7"/>
-      <rect x="149" y="67" width="163" height="40" rx="7" fill="#fffdf9" stroke="#9d4325"/>
-      <rect x="319" y="67" width="152" height="40" rx="7"/>
+  <g id="slate" transform="translate(0 86)" fill="#231f1a">
+    <rect x="2" width="1116" height="186" fill="#f1efe8"/>
+    <path d="M2 0H1118" stroke="#d6d2c6" stroke-width="2"/>
+    <!-- Pixel tablet with red thread and brass hinges. -->
+    <g transform="translate(36 24) scale(2)" shape-rendering="crispEdges">
+      <path fill="#2b1b18" d="M4 0h15v1h2v2h1v17h-1v2h-2v1H4v-1H2v-2H1V3h1V1h2Z"/>
+      <path fill="#83422e" d="M4 1h15v1h1v1h1v16h-1v2H3v-1H2V3h1V2h1Z"/>
+      <path fill="#b86743" d="M4 1h13v1H4v1H3V2h1ZM5 19h13v1H5Z"/>
+      <path fill="#2a2426" d="M5 3h13v1h1v14h-1v1H5v-1H4V4h1Z"/>
+      <path fill="#ad3433" d="M0 9h3v4H2v-1H1v2H0Z"/>
+      <path fill="#ecad51" d="M2 5h2v3H2ZM2 14h2v3H2Z"/>
+      <path fill="none" stroke="#f0d6aa" stroke-width=".8" d="m6 8 2-2 1 2 3-1 2 1 2-1M6 12l2-2 2 2 3-1 1 1 3-1M6 16l3-2 1 2 3-1"/>
     </g>
-    <text x="71" y="94">Main note</text>
-    <text x="230" y="94" fill="#833b25" font-weight="bold">Route ideas</text>
-    <text x="395" y="94">Packing list</text>
+    <text x="95" y="61" font-size="38" font-weight="bold" letter-spacing="-1.2">slate<tspan fill="#984324">.</tspan></text>
+    <text x="38" y="110">Keep the guide in one tab. Restore an earlier</text>
+    <text x="38" y="144">route without changing the packing list.</text>
+
+    <!-- Paper theme. The auburn stem connects the guide to its own row of pages. -->
+    <g transform="translate(602 24)" font-size="20">
+      <rect width="480" height="138" rx="8" fill="#fbfaf6"/>
+      <path d="M8 0H472q8 0 8 8v88H0V8Q0 0 8 0" fill="#e3e1d8"/>
+      <path d="M8 1H256V43H0V8Q0 1 8 1" fill="#fbfaf6"/>
+      <path d="M5 1H256" stroke="#b37d56" stroke-width="3"/>
+      <path d="M128 43V53M0 53H480" stroke="#9c4122" stroke-width="3"/>
+      <path d="M18 13h9l5 5v12H18ZM27 13v6h5M22 23h6m-6 3h6" stroke="#55574f" stroke-width="1.4" fill="none"/>
+      <text x="42" y="29" font-weight="bold">Coastal trail guide</text>
+      <text x="274" y="29" fill="#52554e">Reading list</text>
+      <path d="m235 18 9 9m-9 0 9-9M449 24h16m-8-8v16" stroke="#635d54" stroke-width="1.7"/>
+      <path d="M8 96V68q0-7 7-7h111q7 0 7 7v28M303 96V68q0-7 7-7h117q7 0 7 7v28" fill="#f2f0e9" stroke="#c7c3b7"/>
+      <path d="M140 97V66q0-8 8-8h140q8 0 8 8v31" fill="#fbfaf6" stroke="#b57b50" stroke-width="2"/>
+      <text x="70" y="86" text-anchor="middle">Main note</text>
+      <text x="218" y="86" text-anchor="middle" font-weight="bold">Route ideas</text>
+      <text x="369" y="86" text-anchor="middle">Packing list</text>
+      <path d="M449 79h16m-8-8v16" stroke="#655f57" stroke-width="1.7"/>
+      <text x="18" y="125" font-family="Consolas, Liberation Mono, monospace">North shore loop</text>
+      <path d="M214 107v22" stroke="#9c4122" stroke-width="2"/>
+      <rect width="480" height="138" rx="8" fill="none" stroke="#c9c6bb" stroke-width="1.5"/>
+    </g>
   </g>
 
-  <!-- Two files in split panes. -->
-  <g transform="translate(607 265)">
-    <rect width="471" height="112" rx="8" fill="#292c2d"/>
-    <path d="M235 0v112M0 39h471" stroke="#626662" stroke-width="2"/>
-    <g fill="#fffaf1" font-size="19" font-family="Consolas, Liberation Mono, monospace">
-      <text x="17" y="26">field-notes.txt</text>
-      <text x="254" y="26">route.md</text>
+  <g id="sublime" transform="translate(0 272)" fill="#f8f8f2">
+    <rect width="1120" height="186" fill="#30312e"/>
+    <g transform="translate(39 23)">
+      <path d="M0 11 36 0v13L0 24Z" fill="#ffad32"/>
+      <path d="M0 11 36 23v13L0 24Z" fill="#e16e12"/>
+      <path d="M0 35 36 23v13L0 48Z" fill="#ff9c17"/>
     </g>
-    <path d="M248 38h108" stroke="#e9a452" stroke-width="3"/>
-    <g fill="none" stroke-linecap="round" stroke-width="6">
-      <path d="M20 60h140M20 78h186M20 96h92M256 78h187M256 96h124" stroke="#bcbdba"/>
-      <path d="M256 60h94" stroke="#eec78d"/>
+    <text x="95" y="59" font-size="31" letter-spacing="1.5">SUBLIME <tspan fill="#ffad44">TEXT</tspan></text>
+    <text x="38" y="110">Edit <tspan fill="#ffd090" font-family="Consolas, Liberation Mono, monospace">route.md</tspan> in your project folder with</text>
+    <text x="38" y="144"><tspan fill="#ffd090" font-family="Consolas, Liberation Mono, monospace">field-notes.txt</tspan> open beside it.</text>
+
+    <!-- Split editor with two real file names, line numbers and Markdown highlighting. -->
+    <g transform="translate(602 24)" font-family="Consolas, Liberation Mono, monospace" font-size="18">
+      <rect width="480" height="138" rx="8" fill="#20211e"/>
+      <path d="M0 39h6l8-29h201l10 29h21l8-29h151l9 29h66v91q0 8-8 8H8q-8 0-8-8Z" fill="#292a25"/>
+      <path d="M240 0V138" stroke="#181815" stroke-width="3"/>
+      <path d="M254 10h151" stroke="#ffa32b" stroke-width="3"/>
+      <text x="22" y="31" fill="#dddcd6">field-notes.txt</text>
+      <text x="266" y="31">route.md</text>
+      <path d="m194 21 9 9m-9 0 9-9M383 21l9 9m-9 0 9-9" stroke="#abaea1" stroke-width="1.6"/>
+      <path d="M243 74H479v27H243Z" fill="#3d3e37"/>
+      <g fill="#abae9e">
+        <text x="12" y="66">1</text><text x="12" y="93">2</text><text x="12" y="120">3</text>
+        <text x="252" y="66">1</text><text x="252" y="93">2</text><text x="252" y="120">3</text>
+      </g>
+      <text x="40" y="66">Low tide at 9.</text>
+      <text x="40" y="93">Beach is clear.</text>
+      <text x="280" y="66" fill="#a6e22e" font-weight="bold"><tspan fill="#ff6295">#</tspan><tspan x="302">North loop</tspan></text>
+      <text x="280" y="93">Take the beach.</text>
+      <path d="M446 77v21" stroke="#fdfaef" stroke-width="2"/>
+      <rect width="480" height="138" rx="8" fill="none" stroke="#565850" stroke-width="1.5"/>
     </g>
-    <path d="M391 87v17" stroke="#fff" stroke-width="2"/>
   </g>
 
-  <!-- Two source notes point to one shared reference. -->
-  <g transform="translate(607 419)" font-size="20" text-anchor="middle">
-    <path d="M105 39v8q0 9 9 9h243q9 0 9-9v-8M235 56v14" fill="none" stroke="#725886" stroke-width="2.5"/>
-    <path d="M228 65l7 9 7-9Z" fill="#725886"/>
-    <g fill="#fffeff" stroke="#bfb3cd" stroke-width="1.5">
-      <rect width="210" height="39" rx="7"/>
-      <rect x="261" width="210" height="39" rx="7"/>
-      <rect x="130" y="74" width="210" height="39" rx="7" fill="#ebe6f0"/>
+  <g id="obsidian" transform="translate(0 458)" fill="#f3efff">
+    <rect width="1120" height="186" fill="#211e2b"/>
+    <!-- Facets and the violet palette carry through to the graph. -->
+    <g transform="translate(36 21)">
+      <path fill="#8e61ff" d="M26 0 42 11 38 36 26 50 5 44 1 24 12 7Z"/>
+      <path fill="#bd9fff" d="M26 0 18 16 1 24 12 7Z"/>
+      <path fill="#a17aff" d="M26 0 42 11 32 20 18 16Z"/>
+      <path fill="#7346e9" d="M18 16 32 20 26 50 14 34Z"/>
+      <path fill="#5833b9" d="M32 20 42 11 38 36 26 50Z"/>
+      <path fill="#6742cc" d="M1 24 14 34 26 50 5 44Z"/>
+      <path fill="#dac5ff" d="M18 16 14 34 13 20Z"/>
     </g>
-    <text x="105" y="27">Harbor loop.md</text>
-    <text x="366" y="27">Beach walk.md</text>
-    <text x="235" y="101" fill="#503668" font-weight="bold">Tide table.md</text>
+    <text x="95" y="59" font-size="34" font-weight="bold" letter-spacing="-.7">Obsidian</text>
+    <text x="38" y="110">Link two routes to the same tide table. When</text>
+    <text x="38" y="144">the times change, edit one Markdown file.</text>
+
+    <g transform="translate(602 24)" font-size="20" text-anchor="middle">
+      <path d="M15 23 75 62 17 100 109 120 75 62 104 25M375 62 431 11 466 64 375 62 406 116 466 64"
+            stroke="#494057" stroke-width="2" fill="none"/>
+      <g fill="#675778">
+        <circle cx="15" cy="23" r="4"/><circle cx="17" cy="100" r="6"/><circle cx="109" cy="120" r="4"/>
+        <circle cx="466" cy="64" r="6"/>
+        <circle cx="406" cy="116" r="4"/>
+      </g>
+      <path d="M75 62 240 96 375 62" fill="none" stroke="#ae91fc" stroke-width="3"/>
+      <g fill="#332a46" stroke="#57476e" stroke-width="1.5">
+        <rect x="8" y="8" width="188" height="37" rx="7"/>
+        <rect x="286" y="8" width="188" height="37" rx="7"/>
+      </g>
+      <text x="102" y="34">Harbor loop.md</text>
+      <text x="380" y="34">Beach walk.md</text>
+      <g fill="#c5afff">
+        <circle cx="75" cy="62" r="8"/><circle cx="375" cy="62" r="8"/>
+      </g>
+      <circle cx="240" cy="96" r="18" fill="#a17aff" opacity=".22"/>
+      <circle cx="240" cy="96" r="10" fill="#a57aff" stroke="#d5bcff" stroke-width="2"/>
+      <text x="240" y="136" fill="#ceb5ff" font-weight="bold">Tide table.md</text>
+    </g>
   </g>
 
-  <!-- A marked-up map and a note on the same page. -->
-  <g transform="translate(607 574)">
-    <rect width="471" height="118" rx="8" fill="#fffefb" stroke="#d3ccc1" stroke-width="1.5"/>
-    <path d="M12 11h197v96H12z" fill="#d6e3ce"/>
-    <path d="M12 76q27-19 58-7t39-7q8-19 37-16t63-26v87H12Z" fill="#a1c5cc"/>
-    <g fill="none" stroke-linecap="round">
-      <path d="M24 48Q47 31 73 45T98 39Q107 24 139 25M28 26Q47 16 69 25T98 19" stroke="#9bb28d" stroke-width="2"/>
-      <path d="M35 58Q49 42 75 56T102 52Q110 29 144 35T190 23" stroke="#a73d27" stroke-width="4"/>
-      <path d="M91 60C66 52 90 25 112 33S124 71 91 60M133 47l92 20" stroke="#a73d27" stroke-width="2.5"/>
+  <g id="onenote" transform="translate(0 644)" fill="#282332" font-family="Segoe UI, Arial, Liberation Sans, sans-serif">
+    <path d="M2 0h1116v168q0 16-16 16H18q-16 0-16-16Z" fill="#f3edf9"/>
+    <g transform="translate(35 24)">
+      <rect x="13" y="1" width="35" height="44" rx="3" fill="#8039be"/>
+      <path d="M39 2H16q-3 0-3 3v37q0 3 3 3h23Z" fill="#a268df"/>
+      <path d="M39 15h9m-9 15h9" stroke="#eddbfa" stroke-width="1.6"/>
+      <rect y="8" width="31" height="31" rx="3" fill="#632093"/>
+      <path d="M8 33V14h4l8 13V14h4v19h-4l-8-13v13Z" fill="white"/>
     </g>
-    <g fill="#a73d27"><circle cx="35" cy="58" r="5"/><circle cx="190" cy="23" r="5"/></g>
-    <g fill="#613a2a" font-size="22" font-style="italic">
-      <text x="242" y="52">Turn inland before</text>
-      <text x="242" y="81">the tide comes in.</text>
+    <text x="95" y="59" font-size="34" font-weight="bold" fill="#70268f">OneNote</text>
+    <text x="38" y="110">Trace the route on a map and jot down</text>
+    <text x="38" y="144">directions beside it on the same page.</text>
+
+    <!-- A page from a tabbed notebook with the route drawn over a coastal map. -->
+    <g transform="translate(602 21)">
+      <path d="M10 17V6q0-6 6-6h91l12 17Z" fill="#893eb1"/>
+      <path d="M122 17V6q0-6 6-6h67l12 17Z" fill="#ce7ba3"/>
+      <path d="M210 17V6q0-6 6-6h65l12 17Z" fill="#69b296"/>
+      <path d="M296 17V6q0-6 6-6h68l12 17Z" fill="#ebbe68"/>
+      <rect y="17" width="480" height="126" rx="5" fill="#fff" stroke="#d4c6e0" stroke-width="1.5"/>
+      <path d="M0 23q0-6 6-6h11v126H6q-6 0-6-6Z" fill="#8537a5"/>
+      <path d="M28 28h194v103H28Z" fill="#d8e8c8"/>
+      <path d="M28 102Q53 81 82 94T129 84Q139 60 177 63T222 38V131H28Z" fill="#afdce9"/>
+      <g fill="none" stroke-linecap="round">
+        <path d="M28 95Q55 75 84 87T123 80Q136 56 177 57T222 33" stroke="#fff7e1" stroke-width="6"/>
+        <path d="M29 55Q57 34 78 45T106 38L112 29M28 67Q52 43 78 55T114 44Q121 32 133 29M29 76Q53 55 81 65T123 49Q139 28 161 29" stroke="#abc596" stroke-width="2"/>
+        <path d="M44 80Q62 69 86 79T119 75Q129 51 163 50T203 41" stroke="#873295" stroke-width="4.5"/>
+        <path d="M115 88C88 64 138 38 145 66S105 100 104 79M246 98Q183 99 144 79l10 13M144 79l17-2" stroke="#7851b4" stroke-width="2.7"/>
+      </g>
+      <circle cx="44" cy="80" r="5" fill="#873295"/><circle cx="203" cy="41" r="5" fill="#873295"/>
+      <g fill="#60308e" font-family="Georgia, Liberation Serif, serif" font-style="italic" font-size="23" transform="rotate(-3 358 80)">
+        <text x="256" y="69">Turn inland before</text>
+        <text x="256" y="101">the tide comes in.</text>
+      </g>
     </g>
   </g>
 </svg>

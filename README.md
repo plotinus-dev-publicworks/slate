@@ -4,24 +4,24 @@ Slate is a desktop notebook for anyone who keeps a dozen untitled tabs open just
 
 [Download Slate for Windows or Linux](https://github.com/plotinus-dev-publicworks/slate-downloads/releases/latest)
 
-![Slate in Paper theme with top-level tabs, a project's page tabs, and its expanded sidebar tree](docs/media/slate-desktop.png)
+![Slate in Paper theme with Route ideas and Field observations open side by side under a single Coastal trail guide tab](docs/media/slate-desktop.png)
 
 ## One tab for the whole project
 
 Your route ideas, packing list, and field notes might start out in three separate tabs. Use **Note → Move under note…** to make each one a page in **Coastal trail guide**. Now the whole guide takes up one tab, with its own row of pages underneath.
 
-Switch from **Route ideas** to **Reading list** and the guide’s pages tuck away. Switch back and your cursor is on the same line, even after restarting Slate.
+While writing **Route ideas**, right-click **Field observations** and choose **Open side by side** to check your notes. Drag the divider to give the draft more room. The next time you launch Slate, both pages open where you left them.
 
 Say you undo the directions along the beach and write a route over the ridge instead. That clears **Redo**, but **Version history** still has both drafts.
 
-![Four ways to write a trail guide. Slate groups pages under one tab, Sublime Text shows files side by side, Obsidian links Markdown notes, and OneNote lets you draw on a map.](docs/media/slate-workflow-comparison.svg)
+![Four ways to write a trail guide. Slate keeps drafts for each page, Sublime Text edits project files directly, Obsidian links Markdown notes, and OneNote lets you draw on a map.](docs/media/slate-workflow-comparison.svg)
 
 If your website already publishes the guide from `route.md`, Sublime Text or Obsidian may be a better fit. Both edit the file directly. Slate imports a copy into your library, so you’d need to export your changes.
 
 <details>
 <summary>Read the comparison as text with sources</summary>
 
-- **Slate** keeps the guide in [one tab with separate pages](docs/changes-1.7.md). Each page has [its own draft history](docs/semantics.md).
+- **Slate** keeps the guide in [one tab with separate pages](docs/changes-1.7.md). Each page has [its own draft history](docs/semantics.md), so you can restore an earlier route without changing the packing list.
 - **Sublime Text** lets you [split the editor](https://www.sublimetext.com/) to read field notes beside the route you’re editing in your [project folder](https://www.sublimetext.com/docs/projects.html).
 - **Obsidian** lets you [link several routes](https://obsidian.md/help/links) to the same tide table. When the times change, you only need to edit [one Markdown file](https://obsidian.md/help/data-storage).
 - **OneNote for Windows** lets you [insert a trail map](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/basic-tasks-in-onenote-on-windows), [draw the route](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/draw-and-sketch-notes-in-onenote), and write directions beside it.
@@ -31,6 +31,7 @@ If your website already publishes the guide from `route.md`, Sublime Text or Obs
 ## Features
 
 - **Organize your library.** Nest subnotes inside other subnotes, browse them in the sidebar, group related notes, and pin the ones you use most.
+- **Edit two notes at once.** Choose **View → Split view…** to open another note or start a new one alongside your draft. Each pane scrolls independently and can show a Markdown preview.
 - **Resume a session.** Slate restores your open tabs, selected pages, and cursor positions. Undo and redo work across restarts.
 - **Find related notes.** Search titles and contents across active and archived notes, with snippets and parent paths in the results. Link related notes, follow backlinks, or set aside finished work in Archive.
 - **Write and export.** Paste images inline, preview Markdown, find and replace text, or open a daily scratchpad. Import text and Markdown and export individual notes or the library.
