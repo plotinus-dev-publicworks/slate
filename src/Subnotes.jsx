@@ -4,9 +4,9 @@ import {childrenOf, effectiveStatus, notePath, subnoteTabs, title} from '../core
 
 const dragType = 'application/slate-subtab';
 
-function MainNoteTab({selected, name, onClick}) {
+function MainNoteTab({selected, name, onClick, onContextMenu}) {
   return <button type="button" role="tab" aria-selected={selected} aria-label={`${name} — main note`}
-    className={`subnote-tab subnote-main${selected ? ' active' : ''}`} onClick={onClick}>
+    className={`subnote-tab subnote-main${selected ? ' active' : ''}`} onClick={onClick} onContextMenu={onContextMenu}>
     <FileText size={14}/><span>Main note</span>
   </button>;
 }
@@ -87,7 +87,7 @@ function SubnoteBranch({state, parentId, label, open, closeTabs, command, popup,
             onClick={() => { panel.current.hidePopover(); newSubnote(id); }}><Plus size={15}/></button>}
         </div>
         <div className="subnote-branch-list" role="tablist" aria-label={`Subnotes of ${name}`}>
-          <MainNoteTab selected={view.active === null} name={name} onClick={() => select(id)}/>
+          <MainNoteTab selected={view.active === null} name={name} onClick={() => select(id)} onContextMenu={event => contextMenu(event, 'note', id)}/>
           {[...view.tabs, ...closed.map(note => note.id)].map((child, index) => <SubnoteTab key={child}
             state={state} parentId={id} id={child} index={index < view.tabs.length ? index : -1}
             selected={view.active === child} open={select} closeTabs={closeTabs} command={command} popup={contextMenu}>
@@ -113,7 +113,7 @@ export function Subnotes({state, rootId, count, command, open, closeTabs, newSub
   return <section className="subnote-stack" aria-label="Subnote navigation">
     <div className="subnote-context">Subnotes</div>
     <div ref={host} className="subnote-tabs" role="tablist" aria-label={`Subnotes of ${name}`}>
-      <MainNoteTab selected={view.active === null} name={name} onClick={() => open(rootId)}/>
+      <MainNoteTab selected={view.active === null} name={name} onClick={() => open(rootId)} onContextMenu={event => popup(event, 'note', rootId)}/>
       {view.tabs.map((child, index) => <SubnoteTab key={child} {...branchActions} parentId={rootId} id={child} index={index}
         selected={view.active === child}>
         {childrenOf(state, child).length > 0 && <SubnoteBranch {...branchActions} parentId={child} newSubnote={newSubnote}

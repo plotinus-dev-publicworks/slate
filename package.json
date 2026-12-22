@@ -22,6 +22,7 @@
     "test:navigation:desktop": "node tests/navigation-desktop.cjs",
     "test:performance:desktop": "node tests/performance-desktop.cjs",
     "test:subnotes:desktop": "node tests/subnotes-desktop.cjs",
+    "test:split:desktop": "node tests/split-desktop.cjs",
     "test:clipboard:desktop": "node tests/clipboard-desktop.cjs"
   },
   "dependencies": {

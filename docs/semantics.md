@@ -6,6 +6,8 @@ This document describes the implemented library model. [The 1.3 extension](chang
 
 In-app update and close-handoff semantics extend this contract in [updates.md](updates.md). Update progress and package availability remain runtime observations, outside the persistent library.
 
+The [split view contract](split-view.md) adds a second visible note, pane focus and divider position to the existing tab model.
+
 ## Independent logical state
 
 `emptyState()` in `core/model.mjs` is the complete persistent schema. It contains notes, immutable revisions, groups, workspace, preferences, find/replace inputs, window geometry, and a monotonically increasing change sequence.

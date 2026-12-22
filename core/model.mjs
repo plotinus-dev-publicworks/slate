@@ -11,8 +11,38 @@ export const emptyState = () => ({
   find: {query: '', replace: '', caseSensitive: false, wholeWord: false},
   window: {width: 1280, height: 840, maximized: false}
 });
+
+// The selected tab path always owns focus. Only the other pane needs an ID.
+export function paneNoteIds(s) {
+  const focused = activeNoteId(s), {split} = s.workspace;
+  if (!split) return focused === null ? [] : [focused];
+  return split.side === 'left' ? [focused, split.other] : [split.other, focused];
+}
+
+function hasOpenPath(s, id) {
+  if (typeof id !== 'string' || !Object.hasOwn(s.notes, id) || effectiveStatus(s, id) === 'trashed') return false;
+  return notePath(s, id).every(note => note.parentId === null
+    ? s.workspace.tabs.includes(note.id)
+    : subnoteTabs(s, note.parentId).tabs.includes(note.id));
+}
+
+function validSplit(s) {
+  const {split} = s.workspace;
+  if (split === undefined) return true;
+  const focused = activeNoteId(s);
+  return split && ['left', 'right'].includes(split.side)
+    && Number.isInteger(split.ratio) && split.ratio >= 25 && split.ratio <= 75
+    && split.other !== focused && hasOpenPath(s, focused) && hasOpenPath(s, split.other);
+}
+
 export function migrateState(previous){
-  if(previous.schemaVersion===SCHEMA)return previous;
+  if(previous.schemaVersion===SCHEMA){
+    // Earlier schema 4 clients can close a tab without knowing about split view.
+    if(validSplit(previous))return previous;
+    const workspace={...previous.workspace};
+    delete workspace.split;
+    return {...previous,workspace};
+  }
   if(![1,2,3].includes(previous.schemaVersion))throw new Error('This library needs a different version of Slate. Your notes have not been changed.');
   const old=previous.schemaVersion===1,legacy=old&&previous.prefs.theme==='dark'&&previous.prefs.font==='sans'&&previous.prefs.fontSize===16;
   const collection=old?(['trash','archive'].includes(previous.workspace.scope)?{kind:previous.workspace.scope,query:previous.workspace.query}:null):previous.workspace.collection;
@@ -114,12 +144,17 @@ export function transition(previous, c) {
     const next={...v,...selection(text,v),scroll:position(text,v.scroll),scrollOffset:clamp(v.scrollOffset,-1000,1000)};
     if(JSON.stringify(next)!==JSON.stringify(w.views[id])){ownViews();w.views[id]=next;}
   };
-  const open = id => {
+  const open = (id, keepCollection = false) => {
     must(effectiveStatus(s,id)!=='trashed','Restore this note from Trash first.');get(id);const path=notePath(s,id),root=path[0].id;
-    if(!w.tabs.includes(root))w.tabs=[...w.tabs,root];w.active=root;w.collection=null;
+    if(!w.tabs.includes(root))w.tabs=[...w.tabs,root];w.active=root;if(!keepCollection)w.collection=null;
     for(let index=1;index<path.length;index++)addSubtab(path[index-1].id,path[index].id,true);
     const own=subnoteTabs(s,id);if(own.active!==null)setSubtabs(id,{...own,active:null});expand(path.slice(0,-1).map(n=>n.id));setView(id,{});
   };
+  const focusOpposite = () => ({
+    other: activeNoteId(previous),
+    side: w.split?.side === 'right' ? 'left' : 'right',
+    ratio: w.split?.ratio ?? 50
+  });
   const close = ids => {
     const old=[...w.tabs], i=old.indexOf(w.active);
     w.tabs=old.filter(id=>!ids.includes(id));
@@ -154,6 +189,35 @@ export function transition(previous, c) {
     }
     case 'OPEN':open(p.id);break;
     case 'FOCUS_TAB':{must(w.tabs.includes(p.id)&&get(p.id).parentId===null,'Tab not open.');w.active=p.id;w.collection=null;expand(notePath(s,activeNoteId(s)).slice(0,-1).map(n=>n.id));break;}
+    case 'SPLIT': {
+      const next = focusOpposite();
+      must(next.other && !w.collection, 'Open a note before splitting the editor.');
+      if (p.create === true) {
+        must(p.id === undefined, 'Choose an existing note or create a new one.');
+        makeNote(`${c.id}:n`);
+        w.scope = 'recent';
+      } else {
+        must(typeof p.id === 'string' && p.id !== next.other, 'Choose a different note to open beside this one.');
+        must(Object.hasOwn(s.notes, p.id), 'This note no longer exists.');
+        open(p.id);
+      }
+      w.split = next;
+      break;
+    }
+    case 'RESIZE_SPLIT': {
+      must(w.split && Number.isFinite(p.ratio), 'Invalid split position.');
+      w.split = {...w.split, ratio: clamp(Math.round(p.ratio), 25, 75)};
+      break;
+    }
+    case 'UNSPLIT': {
+      if (!w.split) break;
+      if (p.id !== undefined && p.id !== activeNoteId(s)) {
+        must(p.id === w.split.other, 'Choose a visible note.');
+        open(p.id, true);
+      }
+      delete w.split;
+      break;
+    }
     case 'TREE_EXPAND':get(p.id);must(typeof p.expanded==='boolean','Invalid expansion.');w.expandedNotes=(p.expanded?[...new Set([...w.expandedNotes,p.id])]:w.expandedNotes.filter(id=>id!==p.id)).sort();break;
     case 'CLOSE':{const ids=[...new Set(p.ids||[p.id])].filter(id=>s.notes[id]&&(s.notes[id].parentId===null?w.tabs.includes(id):subnoteTabs(s,s.notes[id].parentId).tabs.includes(id)));for(const id of ids){const parent=get(id).parentId;if(parent!==null)closeSubtabs(parent,[id]);}close(ids);for(const id of ids)if(isEmptyDraft(s,id))remove(id);break;}
     case 'REORDER': {const parent=get(p.id).parentId,old=parent===null?w.tabs:subnoteTabs(s,parent).tabs;must(old.includes(p.id),'Tab not open.');const tabs=old.filter(id=>id!==p.id);tabs.splice(clamp(p.index,0,tabs.length),0,p.id);if(parent===null)w.tabs=tabs;else setSubtabs(parent,{tabs,active:subnoteTabs(s,parent).active});break;}
@@ -216,6 +280,17 @@ export function transition(previous, c) {
     default: throw new Error(`Unknown command: ${c.type}`);
   }
   if(!changed)return previous;
+  if (w.split && ['OPEN', 'FOCUS_TAB', 'DAILY'].includes(c.type) && activeNoteId(s) === w.split.other) {
+    w.split = focusOpposite();
+  }
+  if (w.split && ['CLOSE', 'STATUS', 'PURGE', 'REPARENT'].includes(c.type)) {
+    // Tab fallback may select a third note. Prefer either surviving visible path.
+    const focused = activeNoteId(previous), {other} = w.split;
+    const keepFocus = hasOpenPath(s, focused), keepOther = hasOpenPath(s, other);
+    if (!keepFocus || !keepOther) delete w.split;
+    const survivor = keepFocus ? focused : keepOther ? other : null;
+    if (survivor && survivor !== activeNoteId(s)) open(survivor, true);
+  }
   // Setters are logical no-ops when their value is unchanged.
   if(w.tabs!==previous.workspace.tabs&&w.tabs.length===previous.workspace.tabs.length&&w.tabs.every((id,index)=>id===previous.workspace.tabs[index]))w.tabs=previous.workspace.tabs;
   const mapsChanged=s.notes!==previous.notes||s.revisions!==previous.revisions||s.groups!==previous.groups||w.views!==previous.workspace.views||w.tabs!==previous.workspace.tabs;
@@ -241,6 +316,7 @@ export function assertInvariants(s){
   for(const [parent,view]of Object.entries(w.subtabs)){must(s.notes[parent]&&Array.isArray(view.tabs)&&view.tabs.length&&new Set(view.tabs).size===view.tabs.length,'Invalid subnote tabs.');must(view.tabs.every(id=>s.notes[id]?.parentId===parent&&effectiveStatus(s,id)!=='trashed'),'Invalid open subnote.');must(view.active===null||view.tabs.includes(view.active),'Invalid selected subnote.');}
   const edited=activeNoteId(s);must(edited===null||s.notes[edited]&&rootNoteId(s,edited)===w.active&&effectiveStatus(s,edited)!=='trashed','Invalid active document.');
   must(w.tabs.length?w.tabs.includes(w.active):w.active===null,'Invalid active tab.');
+  must(validSplit(s),'Invalid split view.');
   const names=new Set(),days=new Set();
   for(const g of Object.values(s.groups)){const key=normalizeName(g.name);must(key&&!names.has(key),'Duplicate group name.');names.add(key);}
   for(const n of Object.values(s.notes)){

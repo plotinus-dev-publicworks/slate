@@ -61,6 +61,7 @@ jobs:
           xvfb-run -a npm run test:navigation:desktop
           xvfb-run -a npm run test:performance:desktop
           xvfb-run -a npm run test:subnotes:desktop
+          xvfb-run -a npm run test:split:desktop
           xvfb-run -a npm run test:clipboard:desktop
           xvfb-run -a node tests/library-desktop.cjs
       - name: Package Linux downloads

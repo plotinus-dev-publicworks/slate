@@ -1,15 +1,15 @@
 import {useLayoutEffect,useRef} from 'react';
-import {activeNoteId,notePath,subnoteTabs,childrenOf} from '../core/model.mjs';
+import {rootNoteId,notePath,subnoteTabs,childrenOf} from '../core/model.mjs';
 
 // Decoration only: the existing editor, commands and saved view own the page.
-export function usePageTurn(state,systemDark){
+export function usePageTurn(state,systemDark,id){
   const body=useRef(null),previous=useRef(null);
-  const id=state?activeNoteId(state):null,root=state?.workspace.active,head=state?.notes[id]?.head,collection=state?.workspace.collection;
+  const root=rootNoteId(state,id),head=state.notes[id].head,collection=state.workspace.collection;
   const theme=state?.prefs.theme==='system'?(systemDark?'dark':'paper'):state?.prefs.theme;
   useLayoutEffect(()=>{
     const from=previous.current;previous.current=collection?null:{id,root};
     const node=body.current,media=matchMedia('(prefers-reduced-motion: reduce)');
-    if(!node||collection||!from?.id||from.id===id||from.root!==root||!state.notes[from.id]||media.matches)return;
+    if(!node||collection||!from?.id||from.id===id||from.root!==root||rootNoteId(state,from.id)!==root||media.matches)return;
     const before=notePath(state,from.id),after=notePath(state,id);let shared=0;
     while(shared<before.length&&shared<after.length&&before[shared].id===after[shared].id)shared++;
     let direction=after.length>=before.length?1:-1;
