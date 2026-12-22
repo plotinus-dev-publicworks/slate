@@ -1,37 +1,38 @@
 # Slate
 
-Slate is a local desktop notebook with tabs for your top-level notes and a separate row of tabs for pages inside each note. Organize a project in one place, then reopen Slate with the same notes, pages, and editing positions ready to go.
+Slate is a desktop notebook for anyone who keeps a dozen untitled tabs open just in case. It saves each note locally as you type. Close a tab today and find the note next week by searching for a few words you remember.
 
 [Download Slate for Windows or Linux](https://github.com/plotinus-dev-publicworks/slate-downloads/releases/latest)
 
 ![Slate in Paper theme with top-level tabs, a project's page tabs, and its expanded sidebar tree](docs/media/slate-desktop.png)
 
-## Why Slate is more than a notepad
+## One tab for the whole project
 
-Start with a trip plan. As it grows, put the route, packing list, and field notes in their own page tabs under the plan. Each page is an editable note with its own history. Switch projects or close Slate, and when you come back the plan opens to the page you left on.
+Your route ideas, packing list, and field notes might start out in three separate tabs. Use **Note → Move under note…** to make each one a page in **Coastal trail guide**. Now the whole guide takes up one tab, with its own row of pages underneath.
 
-You can also change your mind without losing an earlier draft. Undo a paragraph, write a different version, then reopen Slate. The first draft is still available in **Version history**.
+Switch from **Route ideas** to **Reading list** and the guide’s pages tuck away. Switch back and your cursor is on the same line, even after restarting Slate.
 
-![Desktop writing workflows compared across Slate, Sublime Text, Obsidian, and OneNote. The comparison covers how each app organizes work and helps you resume or recover it.](docs/media/slate-workflow-comparison.png)
+Say you undo the directions along the beach and write a route over the ridge instead. That clears **Redo**, but **Version history** still has both drafts.
+
+![Four ways to write a trail guide. Slate groups pages under one tab, Sublime Text shows files side by side, Obsidian links Markdown notes, and OneNote lets you draw on a map.](docs/media/slate-workflow-comparison.svg)
+
+If your website already publishes the guide from `route.md`, Sublime Text or Obsidian may be a better fit. Both edit the file directly. Slate imports a copy into your library, so you’d need to export your changes.
 
 <details>
-<summary>Comparison as text and sources</summary>
+<summary>Read the comparison as text with sources</summary>
 
-| App | How you organize | How you resume and recover |
-| --- | --- | --- |
-| **Slate** | Top-level notes with their own page tabs. | Reopens your workspace and keeps alternate drafts in version history. [Slate behavior](docs/semantics.md) |
-| **Sublime Text** | Files in tabs and project workspaces. | Hot Exit preserves unsaved buffers across sessions. [Projects](https://www.sublimetext.com/docs/projects.html) · [Hot Exit](https://www.sublimetext.com/blog/articles/sublime-text-2-build-2126) |
-| **Obsidian** | Local Markdown vaults and file tabs. | Restores tab layouts and takes periodic File Recovery snapshots. [Data storage](https://obsidian.md/help/data-storage) · [Tabs](https://obsidian.md/help/tabs) · [File Recovery](https://obsidian.md/help/plugins/file-recovery) |
-| **OneNote for Windows** | Notebooks, sections, pages, and subpages. | Opens the last notebook and page. Page Versions lists earlier copies. [Navigation](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/navigate-your-notes-with-onenote) · [Subpages](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/create-a-subpage-in-onenote) · [Page Versions](https://support.microsoft.com/en-us/onenote/resolve-the-0xe0000025-file-too-large-error-in-onenote) |
+- **Slate** keeps the guide in [one tab with separate pages](docs/changes-1.7.md). Each page has [its own draft history](docs/semantics.md).
+- **Sublime Text** lets you [split the editor](https://www.sublimetext.com/) to read field notes beside the route you’re editing in your [project folder](https://www.sublimetext.com/docs/projects.html).
+- **Obsidian** lets you [link several routes](https://obsidian.md/help/links) to the same tide table. When the times change, you only need to edit [one Markdown file](https://obsidian.md/help/data-storage).
+- **OneNote for Windows** lets you [insert a trail map](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/basic-tasks-in-onenote-on-windows), [draw the route](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/draw-and-sketch-notes-in-onenote), and write directions beside it.
 
 </details>
 
 ## Features
 
-- **Give any note its own pages.** Keep a project overview and its drafts, research, or checklists under one top-level tab. Each subnote has its own text and history, can contain further subnotes, and has a place in the sidebar tree.
-- **Pick up where you left off.** Slate saves as you write and restores open tabs, selected subnotes, and editor positions. Groups, pins, and recent notes keep your library easy to browse.
-- **Keep earlier drafts.** Undo and redo work after restarting. If you undo an edit and take the note in a different direction, you can still recover the earlier draft from **Version history**.
-- **Find and organize notes.** Search titles and contents across active and archived notes, with snippets and parent paths in the results. Link related notes, follow backlinks, or set aside finished work in Archive.
+- **Organize your library.** Nest subnotes inside other subnotes, browse them in the sidebar, group related notes, and pin the ones you use most.
+- **Resume a session.** Slate restores your open tabs, selected pages, and cursor positions. Undo and redo work across restarts.
+- **Find related notes.** Search titles and contents across active and archived notes, with snippets and parent paths in the results. Link related notes, follow backlinks, or set aside finished work in Archive.
 - **Write and export.** Paste images inline, preview Markdown, find and replace text, or open a daily scratchpad. Import text and Markdown and export individual notes or the library.
 - **Set up the editor.** Use the sun and moon above **Archive** to switch between Paper and Midnight. **Settings** also offers Forest, System, font and size controls, wrapping, and line numbers.
 
