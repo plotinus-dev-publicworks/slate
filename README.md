@@ -37,6 +37,24 @@ If your website already publishes the guide from `route.md`, Sublime Text or Obs
 - **Write and export.** Paste images inline, preview Markdown, find and replace text, or open a daily scratchpad. Import text and Markdown and export individual notes or the library.
 - **Set up the editor.** Use the sun and moon above **Archive** to switch between Paper and Midnight. **Settings** also offers Forest, System, font and size controls, wrapping, and line numbers.
 
+<details>
+<summary>Keyboard shortcuts for navigating and editing</summary>
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+P | Open **Go to Anything**. Type part of a note title or path. Use the arrow keys to preview results, Enter to open, or Ctrl+Enter to open beside your draft. |
+| Ctrl+P then `#`, `@` or `:` | Browse groups, find a heading in the current note, or jump to a line. Try `#Field guides/Route`, `@Tide` or `:73`. |
+| Ctrl+K | Find and run a command by name. You can also type `>` in Go to Anything. |
+| Alt+← or Alt+→ | Go back or forward between visits, including jumps within a note. |
+| Ctrl+Tab | Return to the previous tab. Hold Ctrl and tap Tab to cycle through open pages. Shift reverses direction and Esc cancels. |
+| Ctrl+Shift+T | Reopen the most recently closed tab or subnote. Discarded empty drafts stay deleted. |
+| Ctrl+D or Alt+click | Select the next match or place an additional cursor. Type once to edit all selections. |
+| Ctrl+Shift+L | Split a selection into one per line. Esc returns to a single selection. |
+
+On macOS, use Command in place of Ctrl except for Ctrl+Tab. **Help → Welcome & shortcuts** lists the shortcuts in the app.
+
+</details>
+
 ![Slate in Midnight theme showing search result snippets and parent note paths](docs/media/slate-search.png)
 
 ## Install and update

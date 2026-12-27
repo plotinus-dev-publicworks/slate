@@ -8,6 +8,8 @@ In-app update and close-handoff semantics extend this contract in [updates.md](u
 
 The [split view contract](split-view.md) adds a second visible note, pane focus and divider position to the existing tab model.
 
+[Keyboard navigation and commands](quick-actions.md) defines how [Go to Anything](quick-open.md), [navigation history](navigation-history.md) and [multiple cursors](multiple-cursors.md) interact with the current pane, selections and saved workspace.
+
 ## Independent logical state
 
 `emptyState()` in `core/model.mjs` is the complete persistent schema. It contains notes, immutable revisions, groups, workspace, preferences, find/replace inputs, window geometry, and a monotonically increasing change sequence.
@@ -28,7 +30,7 @@ All user mutations enter one ordered command queue. One accepted command is one 
 - `FOCUS_TAB`: select an open root and restore its remembered selected child path.
 - `TREE_EXPAND`: absolute sidebar expansion setter for an existing note, independent of editor selection.
 - `REPARENT`: move an active branch beneath another active note or promote it to a root. Reject self/descendant targets, repair tab ownership, retain the edited body, and derive group from the new root. Same-parent is a no-op; conflicting moves are ordered.
-- `CLOSE`: remove currently open specified tab IDs and delete active drafts whose entire text/title history is blank, including their revisions and saved views. Other closed notes stay in the library. Idempotent; disjoint branch closures commute. Ancestor/descendant closures are ordered because deleting the last blank child can change parent eligibility. Parents with any children are protected. If active survives, preserve it; otherwise choose the first surviving tab to its right, then nearest left, then none.
+- `CLOSE`: remove currently open specified tab IDs and delete active drafts whose entire text/title history is blank, including their revisions and saved views. Other closed notes stay in the library. Repeating a close is idempotent. Separate closures are ordered because Reopen restores the most recently closed surviving tab first. Deleting the last blank child can also change parent eligibility. Parents with any children are protected. If active survives, preserve it; otherwise choose the first surviving tab to its right, then nearest left, then none.
 - `REORDER`: move an open tab to an absolute index. Idempotent for an unchanged target/index; generally order-dependent with other workspace operations.
 - `EDIT`: require the supplied base revision to equal the current head, normalize line endings to LF, create a revision, clear redo, update recency and selection. Order-dependent, not idempotent. Identical content is a no-op.
 - `RENAME`: equivalent to editing the custom-title part of the current revision. Empty title re-enables automatic title derivation. Shares undo history with text.

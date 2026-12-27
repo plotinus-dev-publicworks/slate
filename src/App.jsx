@@ -9,11 +9,16 @@ import {SearchDialog} from './SearchDialog.jsx';
 import {VirtualList} from './VirtualList.jsx';
 import {useUpdates,UpdatesPanel,SidebarUpdate,UpdateActionButton} from './Updates.jsx';
 import {shortcutAction} from '../core/shortcuts.mjs';
+import {menus, menuLabel, paletteCommands, available, shortcutLabel, editorActions, themes} from '../core/commands.mjs';
+import {QuickOpen} from './QuickOpen.jsx';
+import {Shortcuts} from './Shortcuts.jsx';
+import {NavigationKeys} from './NavigationKeys.jsx';
 import slateLogo from './assets/slate-red-thread.svg';
 import {title,noteSummary,revision,resolveRevision,groups,searchNotes,sidebarSections,backlinks,activeNoteId,rootNoteId,effectiveStatus,effectiveGroupId,notePath,descendantIds,childrenOf,sidebarTree} from '../core/model.mjs';
 
 const recentRowHeight=34;
-const shortcut=window.margin?.platform==='darwin'?'⌘':'Ctrl';
+const mac=window.margin?.platform==='darwin';
+const shortcut=mac?'⌘':'Ctrl';
 const iconSize=16;
 function IconButton({label,children,className='',...props}){return <button aria-label={label} title={label} className={`icon-button ${className}`} {...props}>{children}</button>;}
 function Logo({small=false,size}){return <img src={slateLogo} className={`slate-logo ${small?'small':''}`} style={size?{width:size,height:size*112/144}:undefined} draggable={false} alt="" aria-hidden="true"/>;}
@@ -32,6 +37,8 @@ export default function App(){
   const updates=useUpdates();
   const [modal,setModal]=useState(null),[menu,setMenu]=useState(null),[findOpen,setFindOpen]=useState(false),[notice,setNotice]=useState(null),[closing,setClosing]=useState(false),[systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches);
   const editors=useRef(new Map()),rootTabList=useRef(null),actions=useRef(null),noticeTimer=useRef(null),closingRef=useRef(false),frozen=useRef(false);
+  const pendingAction = useRef(null);
+  const picking = modal?.type === 'quick';
   const searching = modal?.type === 'search' || modal?.type === 'split';
   const notify=message=>{setNotice(message);clearTimeout(noticeTimer.current);noticeTimer.current=setTimeout(()=>setNotice(null),5500);};
   useEffect(()=>{if(libraryNotice)notify(libraryNotice);},[libraryNotice]);
@@ -42,11 +49,14 @@ export default function App(){
     return command(type,payload);
   };
   const currentEditor = () => live.current && editors.current.get(activeNoteId(live.current));
-  const focusEditor = () => {
+  const focusEditor = (restore = false) => {
     const state = live.current, id = activeNoteId(state);
     if (state.workspace.views[id]?.mode === 'preview') return;
     requestAnimationFrame(() => {
-      if (!closingRef.current && activeNoteId(live.current) === id && !document.querySelector('[role="dialog"]')) editors.current.get(id)?.focus();
+      if (closingRef.current || activeNoteId(live.current) !== id || document.querySelector('[role="dialog"]')) return;
+      const editor = editors.current.get(id);
+      editor?.focus();
+      if (restore) editor?.restoreView();
     });
   };
   const splitWith = payload => {
@@ -67,6 +77,30 @@ export default function App(){
     if(typeof name==='object'){if(name.error)notify(name.error);return;}
     const state=live.current;if(!state)return;const id=target||(state.workspace.collection?null:activeNoteId(state)),n=state.notes[id],r=revision(state,id);
     try{
+      if (name === 'quick' || name === 'palette') {
+        if (modal && !picking) return;
+        setMenu(null);
+        setModal(previous => ({type:'quick', query:name === 'palette' ? '>' : '', instance:(previous?.instance ?? 0) + 1}));
+        return;
+      }
+      if (picking && name === 'close') { setModal(null); return; }
+      if (picking && !['undo','redo','cut','copy','paste','selectAll'].includes(name)) return;
+      if (['back','forward','switchTab','reopen'].includes(name)) {
+        if (modal || (state.workspace.collection && name !== 'reopen')) return;
+        if ((name === 'back' || name === 'forward') && document.activeElement?.matches('input,textarea,select')) return;
+        setMenu(null);
+        const changed = name === 'switchTab' ? command('SWITCH_TAB', {id:target}) : command(name.toUpperCase());
+        if (changed) focusEditor(true);
+        return;
+      }
+      if (editorActions.has(name)) {
+        if (!modal && id && state.workspace.views[id]?.mode !== 'preview') currentEditor()?.runSelection(name);
+        return;
+      }
+      if (name.startsWith('theme-') && Object.hasOwn(themes, name.slice(6))) {
+        command('PREF', {theme:name.slice(6)});
+        return;
+      }
       if(['undo','redo'].includes(name)&&['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){await window.margin.edit(name);return;}
       if((state.workspace.collection||searching)&&!target&&['split','undo','redo','rename','pin','move','link','history','archive','trash','restore','confirmPurge','preview','export','newSubnote','reparent'].includes(name)){notify(searching?'Close search to use this action.':'Open a note to use this action.');return;}
       switch(name){
@@ -89,6 +123,7 @@ export default function App(){
         case 'cut':case 'copy':case 'paste':case 'selectAll':if(!modal&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName))currentEditor()?.focus();await window.margin.edit(name);break;
         case 'preview':if(n)command('VIEW',{id,view:{mode:state.workspace.views[id]?.mode==='preview'?'edit':'preview'}});break;
         case 'find':if(searching)document.querySelector('.search-dialog input')?.focus();else if(state.workspace.collection)document.querySelector('.collection-search input')?.focus();else{setFindOpen(true);setTimeout(()=>document.querySelector('[aria-label="Find in note"]')?.focus(),0);}break;
+        case 'openArchive':case 'openTrash':command('COLLECTION',{kind:name==='openArchive'?'archive':'trash'});break;
         case 'search':setModal({type:'search'});break;
         case 'split':
           if (modal) break;
@@ -117,6 +152,34 @@ export default function App(){
       }
     }catch(e){notify(e.message);}
   };actions.current=action;
+
+  // Let the popup relinquish focus before executing actions like paste, undo or split.
+  useEffect(() => {
+    if (modal || !pendingAction.current) return;
+    const {name, source} = pendingAction.current;
+    pendingAction.current = null;
+    if (source !== activeNoteId(live.current) || closingRef.current) return;
+    actions.current(name);
+  }, [modal, live]);
+  const chooseQuick = result => {
+    const {type, id} = result;
+    const state = live.current, source = activeNoteId(state);
+    setModal(null);
+    if (type === 'command') {
+      pendingAction.current = {name:id, source};
+    } else if (type === 'group') {
+      if (!state.groups[id]) return;
+      if (!state.prefs.sidebar || state.prefs.focus) command('PREF', {sidebar:true, focus:false});
+      command('SIDEBAR', {scope:'group:' + id, groupsOpen:true});
+      requestAnimationFrame(() => document.querySelector('.sidebar-scope')?.scrollIntoView({block:'nearest'}));
+    } else if (type === 'jump' && id === source) {
+      command('JUMP', {id, position:result.position});
+      focusEditor(true);
+    } else if (type === 'note') {
+      if (result.split) splitWith({id});
+      else { open(id); focusEditor(); }
+    }
+  };
   useEffect(()=>{
     const media=matchMedia('(prefers-color-scheme: dark)'),update=e=>setSystemDark(e.matches);media.addEventListener('change',update);
     const off=window.margin?.onAction(value=>actions.current(value));
@@ -131,9 +194,9 @@ export default function App(){
   },[flush,issue]);
   useEffect(()=>{
     const key=e=>{
-      if(e.defaultPrevented)return;
+      if(e.defaultPrevented||e.isComposing)return;
       if(e.key==='Escape'){setModal(null);setMenu(null);setFindOpen(false);return;}
-      if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
+      if(!(mac?e.metaKey:e.ctrlKey)||e.altKey)return;
       const a=shortcutAction(e.key,e.shiftKey);
       if(a){e.preventDefault();actions.current(a);}
     };window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
@@ -145,6 +208,7 @@ export default function App(){
   if(!s)return <div className="loading-screen"><Logo/><h1>Slate</h1>{error?<><p role="alert">{error}</p><p>Launch the desktop app with <code>npm start</code>.</p></>:<p>Opening your workspace…</p>}</div>;
   const collection=s.workspace.collection;
   const active=activeId,n=s.notes[active],root=s.notes[s.workspace.active],r=revision(s,active),v=s.workspace.views[active],group=effectiveGroupId(s,active)?s.groups[effectiveGroupId(s,active)]:null;
+  const archived=!!active && effectiveStatus(s,active)==='archived';
   const subnoteCount=root&&!collection?childrenOf(s,root.id).length:0;
   // Keep the editor under the pointer when the other pane has a subnote row.
   const showSubnotes = !collection && (subnoteCount > 0 || (s.workspace.split &&
@@ -154,7 +218,7 @@ export default function App(){
   const theme=s.prefs.theme==='system'?(systemDark?'dark':'paper'):s.prefs.theme;
   const pos=v?.head||0;let line=1,lastBreak=-1;if(r)for(let at=r.text.indexOf('\n');at>=0&&at<pos;at=r.text.indexOf('\n',at+1)){line++;lastBreak=at;}const column=pos-lastBreak;
 
-  const popup=(e,kind,id)=>{e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();setMenu({kind,id,x:Math.min(e.clientX||rect.left,innerWidth-235),y:Math.min(['File','Edit','View','Note','Help'].includes(kind)?rect.bottom+7:e.clientY||rect.bottom+4,innerHeight-360)});};
+  const popup=(e,kind,id)=>{e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();setMenu({kind,id,x:Math.min(e.clientX||rect.left,innerWidth-235),y:Math.min(Object.hasOwn(menus,kind)?rect.bottom+7:e.clientY||rect.bottom+4,innerHeight-360)});};
   const showImageMenu=event=>{
     const image=event.target.closest('img[data-slate-attachment]');
     if(!image||!image.complete||!image.naturalWidth)return;
@@ -184,7 +248,7 @@ export default function App(){
     : ['Split view…', () => setModal({type:'split'}), Columns2];
   const contextItems=imageMenu ?? (menu?.kind==='note'?[...(!collection && active ? [splitItem] : []),['New subnote',()=>action('newSubnote',menu.id),Plus],['Move under note…',()=>action('reparent',menu.id),FolderPlus],['Rename…',()=>action('rename',menu.id),PenLine],[s.notes[menu.id]?.parentId?'Move parent to group…':'Move to group…',()=>action('move',menu.id),Folder],[s.notes[menu.id]?.parentId?'Pin / unpin parent':'Pin / unpin',()=>action('pin',menu.id),Pin],['Version history',()=>action('history',menu.id),History],['Archive / restore',()=>action('archive',menu.id),Archive],['Move to Trash',()=>action('trash',menu.id),Trash2]]:menu?.kind==='group'?[
     ['New note in group',()=>command('NEW',{groupId:menu.id}),Plus],['Rename group…',()=>setModal({type:'groupRename',id:menu.id}),PenLine],['Delete group…',()=>setModal({type:'groupDelete',id:menu.id}),Trash2]
-  ]:menuDefinitions(menu?.kind,action,s.workspace.split));
+  ]:menuDefinitions(menu?.kind,action,s.workspace,active,archived));
   const noteRow=(entry,compact=false)=>{
     const note=entry.note,children=childrenOf(s,note.id,{activeOnly:true}),expanded=s.workspace.expandedNotes.includes(note.id);
     return <div key={note.id} className={`note-row tree-note ${active===note.id&&!collection?'selected':''} ${entry.depth?'subnote-item':''}`} style={{'--note-depth':Math.min(entry.depth,8)}} onContextMenu={event=>popup(event,'note',note.id)} draggable={note.parentId===null} onDragStart={event=>{if(note.parentId===null)event.dataTransfer.setData('application/margin-note',note.id);}}>
@@ -194,7 +258,8 @@ export default function App(){
     </div>;
   };
   return <div className={`app theme-${theme} ${s.workspace.split&&!collection?'has-split':''} ${closing?'is-closing':''}`} style={{'--editor-size':`${s.prefs.fontSize}px`,'--editor-font':s.prefs.font==='mono'?'Consolas, Menlo, Monaco, "Liberation Mono", monospace':s.prefs.font==='serif'?'Georgia, serif':'Inter, "Segoe UI", system-ui, sans-serif'}}>
-    <header className="titlebar"><IconButton className="sidebar-toggle" label={sidebarVisible?'Hide sidebar':'Show sidebar'} aria-expanded={sidebarVisible} aria-controls="note-sidebar" onClick={()=>action('sidebar')}>{sidebarVisible?<ChevronLeft size={21}/>:<ChevronRight size={21}/>}</IconButton><div className="brand"><Logo small/><span>slate<span className="brand-dot">.</span></span></div><nav className="menubar" aria-label="Application menu">{['File','Edit','View','Note','Help'].map(label=><button key={label} className={menu?.kind===label?'open':''} onClick={e=>popup(e,label)}>{label}</button>)}</nav><div className="window-controls"><IconButton label="Minimize window" onClick={()=>window.margin.window('minimize')}><Minus size={14}/></IconButton><IconButton label="Maximize window" onClick={()=>window.margin.window('maximize')}><Square size={12}/></IconButton><IconButton label="Close window" className="window-close" onClick={()=>window.margin.window('close')}><X size={16}/></IconButton></div></header>
+    <NavigationKeys state={s} active={active} live={live} actions={actions} blocked={!!(closing || modal || collection || menu)}/>
+    <header className="titlebar"><IconButton className="sidebar-toggle" label={sidebarVisible?'Hide sidebar':'Show sidebar'} aria-expanded={sidebarVisible} aria-controls="note-sidebar" onClick={()=>action('sidebar')}>{sidebarVisible?<ChevronLeft size={21}/>:<ChevronRight size={21}/>}</IconButton><div className="brand"><Logo small/><span>slate<span className="brand-dot">.</span></span></div><nav className="menubar" aria-label="Application menu">{Object.keys(menus).map(label=><button key={label} className={menu?.kind===label?'open':''} onClick={e=>popup(e,label)}>{label}</button>)}</nav><div className="window-controls"><IconButton label="Minimize window" onClick={()=>window.margin.window('minimize')}><Minus size={14}/></IconButton><IconButton label="Maximize window" onClick={()=>window.margin.window('maximize')}><Square size={12}/></IconButton><IconButton label="Close window" className="window-close" onClick={()=>window.margin.window('close')}><X size={16}/></IconButton></div></header>
     <div className="app-body">
       {s.prefs.sidebar&&!s.prefs.focus&&<aside id="note-sidebar" className="sidebar" style={{width:s.workspace.sidebarWidth}} aria-label="Note library">
         <div className="sidebar-top"><NewNoteButton sidebar onClick={()=>action('new')}/><button className="library-search" aria-label="Search notes" onClick={()=>action('search')}><Search size={17}/><span>Search notes</span><kbd>{shortcut} ⇧ F</kbd></button></div>
@@ -229,11 +294,13 @@ export default function App(){
             canEdit={() => !closingRef.current} open={open} exitSplit={exitSplit} action={action}
             setModal={setModal} showImageMenu={showImageMenu} systemDark={systemDark} notify={notify}/>
         </>:<div className="empty-workspace"><div className="empty-mark"><Logo/></div><h1>No note open</h1><NewNoteButton onClick={()=>action('new')}/><button className="text-button" onClick={()=>action('daily')}><CalendarDays size={14}/>Open today’s note</button></div>}
-        <footer className="statusbar"><span className={`save-status ${status==='error'?'error':''}`} role="status" data-testid="save-status">{status==='saving'?<Loader2 size={12} className="spin"/>:status==='error'?<AlertCircle size={12}/>:<Check size={12}/>}<span>{status==='saving'?'Saving…':status==='error'?'Not saved':'Saved locally'}</span></span>{(!s.prefs.sidebar||s.prefs.focus)&&updates&&['available','downloading','ready','preparing','installing','error'].includes(updates.phase)&&<UpdateActionButton className="update-status" updates={updates} run={runUpdate}/>}{n&&!collection&&<div className="status-right"><span>Ln {line}, Col {column}</span><button onClick={()=>action('preview')}>{v?.mode==='preview'?'Preview':'Markdown'}</button><span>UTF-8</span><IconButton label="Distraction-free mode" onClick={()=>action('focus')}><Focus size={13}/></IconButton></div>}</footer>
+        <footer className="statusbar"><span className={`save-status ${status==='error'?'error':''}`} role="status" data-testid="save-status">{status==='saving'?<Loader2 size={12} className="spin"/>:status==='error'?<AlertCircle size={12}/>:<Check size={12}/>}<span>{status==='saving'?'Saving…':status==='error'?'Not saved':'Saved locally'}</span></span>{(!s.prefs.sidebar||s.prefs.focus)&&updates&&['available','downloading','ready','preparing','installing','error'].includes(updates.phase)&&<UpdateActionButton className="update-status" updates={updates} run={runUpdate}/>}{n&&!collection&&<div className="status-right">{!!v?.extra?.length && v.mode!=='preview' && <span className="cursor-count">{v.extra.length+1} cursors</span>}<span>Ln {line}, Col {column}</span><button onClick={()=>action('preview')}>{v?.mode==='preview'?'Preview':'Markdown'}</button><span>UTF-8</span><IconButton label="Distraction-free mode" onClick={()=>action('focus')}><Focus size={13}/></IconButton></div>}</footer>
       </main>
     </div>
-    {menu&&<div className="popup-menu" role="menu" style={{left:menu.x,top:menu.y}} onClick={e=>e.stopPropagation()}>{contextItems.map(([label,fn,Icon=FileText],i)=>label==='-'?<div className="menu-separator" key={i}/>:<button role="menuitem" key={label} onClick={()=>{setMenu(null);fn();}}><Icon size={14}/><span>{label}</span></button>)}</div>}
-    {searching?<SearchDialog key={modal.type} state={s} command={command} close={() => setModal(null)}
+    {menu&&<div className="popup-menu" role="menu" style={{left:menu.x,top:menu.y}} onClick={e=>e.stopPropagation()}>{contextItems.map(([label,fn,Icon=FileText,hint,disabled],i)=>label==='-'?<div className="menu-separator" key={i}/>:<button role="menuitem" key={label} disabled={disabled} onClick={()=>{setMenu(null);fn();}}><Icon size={14}/><span>{label}</span>{hint&&<kbd aria-hidden="true">{hint}</kbd>}</button>)}</div>}
+    {picking?<QuickOpen key={modal.instance} state={s} initialQuery={modal.query}
+      commands={paletteCommands(s.workspace,active,archived,mac)}
+      close={() => setModal(null)} choose={chooseQuick}/>:searching?<SearchDialog key={modal.type} state={s} command={command} close={() => setModal(null)}
       splitFrom={modal.type === 'split' ? active : null}
       choose={id => {
         if (modal.type === 'split') splitWith(id ? {id} : {create:true});
@@ -244,13 +311,25 @@ export default function App(){
   </div>;
 }
 
-function menuDefinitions(kind,action,split){
-  const entry=(label,a,icon)=>[label,()=>action(a),icon];
-  if(kind==='File')return [entry('New note','new',Plus),entry('Daily scratchpad','daily',CalendarDays),entry('Import text files…','import',Folder),['-'],entry('Save now','flush',CheckCheck),entry('Export note…','export',Download),entry('Export all notes…','exportAll',Download),entry('Back up library','backup',ShieldCheck),['-'],entry('Close tab','close',X),entry('Settings…','settings',Settings),entry('Quit Slate','quit',ArrowUpRight)];
-  if(kind==='Edit')return [entry('Undo','undo',RotateCcw),entry('Redo','redo',History),['-'],entry('Cut','cut',Type),entry('Copy','copy',Copy),entry('Paste','paste',FileText),entry('Select all','selectAll',Type),['-'],entry('Find / replace','find',Search),entry('Search all notes','search',Search)];
-  if(kind==='View')return [entry('Toggle sidebar','sidebar',PanelLeft),entry(split?'Exit split view':'Split view…','split',Columns2),entry('Distraction-free mode','focus',Focus),entry('Markdown preview','preview',BookOpen),['-'],entry('Word wrap','wrap',Type),entry('Line numbers','lines',Type),entry('Larger text','larger',Plus),entry('Smaller text','smaller',Minus)];
-  if(kind==='Note')return [entry('New subnote','newSubnote',Plus),entry('Move under note…','reparent',FolderPlus),['-'],entry('Rename…','rename',PenLine),entry('Pin / unpin','pin',Pin),entry('Move to group…','move',Folder),entry('Insert note link…','link',Link2),entry('Version history','history',History),['-'],entry('Archive / restore','archive',Archive),entry('Move to Trash','trash',Trash2)];
-  return [entry('Welcome & shortcuts','help',BookOpen),entry('Check for updates…','updates',Download),entry('About Slate','about',Logo),entry('Open library folder','showData',HardDrive)];
+const menuIcons = {
+  new:Plus, daily:CalendarDays, import:Folder, flush:CheckCheck, export:Download, exportAll:Download,
+  backup:ShieldCheck, close:X, reopen:RotateCcw, settings:Settings, quit:ArrowUpRight,
+  undo:RotateCcw, redo:History, cut:Type, copy:Copy, paste:FileText, selectAll:Type,
+  selectNext:Plus, splitLines:Type, singleCursor:Minus, find:Search, search:Search,
+  quick:Search, palette:CornerDownLeft, back:ArrowLeft, forward:ChevronRight, sidebar:PanelLeft,
+  split:Columns2, focus:Focus, preview:BookOpen, wrap:Type, lines:Type, larger:Plus, smaller:Minus,
+  newSubnote:Plus, reparent:FolderPlus, rename:PenLine, pin:Pin, move:Folder, link:Link2,
+  history:History, archive:Archive, trash:Trash2, help:BookOpen, updates:Download, about:Logo, showData:HardDrive
+};
+
+function menuDefinitions(kind, action, workspace, active, archived) {
+  return menus[kind]?.map(item => {
+    if (!item) return ['-'];
+    const {id,shortcut} = item;
+    const contextual = ['back','forward','reopen'].includes(id) || editorActions.has(id);
+    return [menuLabel(item, workspace.split), () => action(id), menuIcons[id],
+      shortcutLabel(shortcut, mac), contextual && !available(id, workspace, active, archived)];
+  });
 }
 
 function Dialog({modal:m,state:s,dataPath,recovery,command,close,action,currentEditor,open,notify,updates}){
@@ -271,7 +350,7 @@ function Dialog({modal:m,state:s,dataPath,recovery,command,close,action,currentE
   else if(m.type==='trashPreview')content=<><p className="dialog-description">“{title(s,m.id)}” is in Trash. Restore it whenever you’re ready.</p><pre className="trash-preview">{r.text||'(Empty note)'}</pre><p className="fine-print">Deleting permanently removes this note and its version history from the live library. Older backups retain their copies until rotation.</p><div className="dialog-footer"><button className="danger-text" onClick={()=>{close();setTimeout(()=>action('confirmPurge',m.id),0);}}>Delete permanently…</button><button className="primary-button" onClick={()=>{command('STATUS',{id:m.id,status:'active'});open(m.id);close();}}>Restore note</button></div></>;
   else if(m.type==='purge')content=<><p className="dialog-description">This removes “{title(s,m.id)}”, its {descendantIds(s,m.id).length-1} subnotes, and their version history from your live library. This action cannot be undone. Copies in older backups remain until backup rotation.</p><div className="dialog-footer"><button className="secondary-button" onClick={close}>Keep in Trash</button><button className="danger-button" onClick={()=>submit('PURGE',{id:m.id})}>Delete permanently</button></div></>;
   else if(m.type==='settings')content=<SettingsPanel prefs={s.prefs} dataPath={dataPath} recovery={recovery} command={command} action={action}/>;
-  else if(m.type==='help')content=<><p className="dialog-description">Menus and keyboard shortcuts.</p><div className="shortcut-list">{[['New note','N'],['Close tab (keep note)','W'],['Find / replace','F'],['Search all notes','Shift F'],['Export note','Shift S'],['Settings',','],['Split view','Shift \\'],['Markdown preview','Shift P'],['Daily scratchpad','Shift D'],['Distraction-free mode','Shift Enter']].map(([label,key])=><div key={label}><span>{label}</span><kbd>{shortcut} {key}</kbd></div>)}</div><p className="fine-print">Drag tabs to reorder them. Drag a note onto a group to move it. Right-click notes and groups for more options. Double-click a note’s heading to rename it.</p></>;
+  else if(m.type==='help')content=<Shortcuts/>;
   else if(m.type==='updates')content=<UpdatesPanel updates={updates} run={kind=>window.margin.updates(kind).catch(error=>notify(error.message))}/>;
   else content=<div className="about-content"><Logo/><p>Notes saved on this device.</p><span>Slate {updates?.currentVersion||__APP_VERSION__}</span><button className="secondary-button" onClick={()=>action('updates')}><Download size={14}/>Check for updates</button><p className="fine-print">Your notes live on your device. No account required.</p></div>;
   return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}><section ref={panel} role="dialog" aria-modal="true" aria-label={headings[m.type]||'Slate'} className={`dialog dialog-${m.type}`} onKeyDown={e=>{if(e.key==='Tab'){const els=[...panel.current.querySelectorAll('button,input,select,[tabindex="0"]')].filter(element=>!element.disabled&&element.tabIndex>=0&&element.getClientRects().length>0);if(e.shiftKey&&document.activeElement===els[0]){e.preventDefault();els.at(-1)?.focus();}else if(!e.shiftKey&&document.activeElement===els.at(-1)){e.preventDefault();els[0]?.focus();}}}}><header><h2>{headings[m.type]||'Slate'}</h2><IconButton label="Close dialog" onClick={close}><X size={18}/></IconButton></header>{content}</section></div>;

@@ -1,5 +1,5 @@
 import {EditorView, Decoration, WidgetType} from '@codemirror/view';
-import {StateField} from '@codemirror/state';
+import {EditorSelection, StateField} from '@codemirror/state';
 import {imageLine, imageMarkdown, imageTypes, isRaster, maxImageBytes} from '../core/attachments.mjs';
 
 // Bytes waiting on SQLite stay outside the library snapshot, including during a retry.
@@ -89,13 +89,16 @@ export function pasteNoteImages(event, view, canPaste, notify, apply) {
       notify('The insertion point changed. Paste the image again where you want it.');
       return;
     }
-    const {from,to} = selection.main;
-    const leading = from > doc.lineAt(from).from ? '\n' : '';
-    // Keep an editable line after an image pasted at the end of a note.
-    const trailing = to < doc.length && doc.sliceString(to,to+1) === '\n' ? '' : '\n';
-    const insert = leading + attachments.map(image => imageMarkdown(image.id)).join('\n') + trailing;
-    const cursor = from + insert.length + (trailing ? 0 : 1);
-    apply({from,to,insert}, cursor, attachments);
+    const references = attachments.map(image => imageMarkdown(image.id)).join('\n');
+    const transaction = view.state.changeByRange(({from, to}) => {
+      const leading = from > doc.lineAt(from).from ? '\n' : '';
+      // Keep an editable line after an image pasted at the end of a note.
+      const trailing = to < doc.length && doc.sliceString(to,to+1) === '\n' ? '' : '\n';
+      const insert = leading + references + trailing;
+      const cursor = from + insert.length + (trailing ? 0 : 1);
+      return {changes:{from, to, insert}, range:EditorSelection.cursor(cursor)};
+    });
+    apply(transaction, attachments);
   }).catch(error => notify(error.message || 'The image could not be pasted.'));
   return true;
 }

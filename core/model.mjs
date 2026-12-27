@@ -1,6 +1,9 @@
 import {imageText} from './attachments.mjs';
+import {position,selection,validSelection,freezeSelection} from './selection.mjs';
 // Semantic state and transitions. No clocks, I/O, random IDs, or editor-owned history.
 import {TextCache} from './text-cache.mjs';
+import {hasOpenPath, reopen, traverse, updateNavigation, validNavigation} from './navigation.mjs';
+export {recentTabIds} from './navigation.mjs';
 import {hierarchy,clearHierarchyCache,inheritCreation,rootNoteId,effectiveStatus,effectiveGroupId,notePath,descendantIds,subnoteTabs,activeNoteId} from './hierarchy.mjs';
 export {hierarchy,rootNoteId,effectiveStatus,effectiveGroupId,notePath,descendantIds,subnoteTabs,activeNoteId,childrenOf,sidebarTree} from './hierarchy.mjs';
 export const SCHEMA = 4;
@@ -19,13 +22,6 @@ export function paneNoteIds(s) {
   return split.side === 'left' ? [focused, split.other] : [split.other, focused];
 }
 
-function hasOpenPath(s, id) {
-  if (typeof id !== 'string' || !Object.hasOwn(s.notes, id) || effectiveStatus(s, id) === 'trashed') return false;
-  return notePath(s, id).every(note => note.parentId === null
-    ? s.workspace.tabs.includes(note.id)
-    : subnoteTabs(s, note.parentId).tabs.includes(note.id));
-}
-
 function validSplit(s) {
   const {split} = s.workspace;
   if (split === undefined) return true;
@@ -37,10 +33,22 @@ function validSplit(s) {
 
 export function migrateState(previous){
   if(previous.schemaVersion===SCHEMA){
-    // Earlier schema 4 clients can close a tab without knowing about split view.
-    if(validSplit(previous))return previous;
-    const workspace={...previous.workspace};
-    delete workspace.split;
+    // Earlier schema 4 clients may close tabs or shorten notes without updating
+    // newer layout data. Reconcile only views that have secondary selections.
+    const splitOK=validSplit(previous), navigationOK=validNavigation(previous);
+    let views = previous.workspace.views;
+    for (const [id, view] of Object.entries(views)) {
+      if (!view.extra || !previous.notes[id]) continue;
+      const next = selection(revision(previous, id).text, view);
+      if (JSON.stringify(next.extra) === JSON.stringify(view.extra)) continue;
+      if (views === previous.workspace.views) views = {...views};
+      views[id] = {...view, ...next};
+      if (!next.extra) delete views[id].extra;
+    }
+    if(splitOK && navigationOK && views === previous.workspace.views)return previous;
+    const workspace={...previous.workspace,views};
+    if(!splitOK)delete workspace.split;
+    if(!navigationOK)delete workspace.navigation;
     return {...previous,workspace};
   }
   if(![1,2,3].includes(previous.schemaVersion))throw new Error('This library needs a different version of Slate. Your notes have not been changed.');
@@ -55,7 +63,7 @@ export function migrateState(previous){
 // deltas so typing does not retain a full copy of a growing note per keystroke.
 const textCache=new TextCache();
 export const textCacheStats=()=>textCache.stats();
-export function freezeRevision(r){if(r.patch)Object.freeze(r.patch);Object.freeze(r.before);Object.freeze(r.after);return Object.freeze(r);}
+export function freezeRevision(r){if(r.patch)Object.freeze(r.patch);freezeSelection(r.before);freezeSelection(r.after);return Object.freeze(r);}
 export function resolveRevision(s,id){
   const r=s.revisions[id];if(!r)return undefined;
   const path=[];let item=r,text;
@@ -113,12 +121,6 @@ export const groups=s=>{let result=groupCache.get(s.groups);if(!result){result=O
 export const normalizeName = x => x.normalize('NFC').trim().toLowerCase();
 const must = (condition, message) => { if (!condition) throw new Error(message); };
 const clamp = (x,min,max) => Math.min(max,Math.max(min,Number.isFinite(x)?x:min));
-const position = (text, x) => {
-  let p=clamp(x,0,text.length);
-  if(p>0 && p<text.length && /[\uD800-\uDBFF]/.test(text[p-1]) && /[\uDC00-\uDFFF]/.test(text[p])) p--;
-  return p;
-};
-const selection = (text, v={}) => ({anchor:position(text,v.anchor),head:position(text,v.head)});
 const defaultView = () => ({anchor:0,head:0,scroll:0,scrollOffset:0,mode:'edit'});
 export function transition(previous, c) {
   must(c && typeof c.id==='string' && c.id.length<200 && typeof c.type==='string', 'Invalid command');
@@ -137,11 +139,24 @@ export function transition(previous, c) {
   const setSubtabs=(id,next)=>{const old=w.subtabs[id];if(JSON.stringify(old)===JSON.stringify(next))return;ownSubtabs();if(!next.tabs.length&&next.active===null)delete w.subtabs[id];else w.subtabs[id]=next;};
   const expand=ids=>{w.expandedNotes=[...new Set([...w.expandedNotes,...ids])].sort();};
   const addSubtab=(parent,id,select=false)=>{const old=subnoteTabs(s,parent);setSubtabs(parent,{tabs:old.tabs.includes(id)?old.tabs:[...old.tabs,id],active:select?id:old.active});};
-  const closeSubtabs=(parent,ids)=>{const old=subnoteTabs(s,parent),at=old.tabs.indexOf(old.active),tabs=old.tabs.filter(id=>!ids.includes(id));const active=tabs.includes(old.active)?old.active:old.tabs.slice(at+1).find(id=>tabs.includes(id))||old.tabs.slice(0,at).reverse().find(id=>tabs.includes(id))||null;setSubtabs(parent,{tabs,active});};
+  const closeSubtabs = (parent, ids) => {
+    const old = subnoteTabs(s, parent), tabs = old.tabs.filter(id => !ids.includes(id));
+    if (tabs.length === old.tabs.length) return;
+    // A null selection means the main page. Only replace a closed selection.
+    let active = old.active;
+    if (active !== null && !tabs.includes(active)) {
+      const index = old.tabs.indexOf(active);
+      active = old.tabs.slice(index + 1).find(id => tabs.includes(id)) ?? tabs.at(-1) ?? null;
+    }
+    setSubtabs(parent, {tabs, active});
+  };
   const changeNote = (id,fields) => {const old=get(id);if(Object.entries(fields).every(([key,value])=>old[key]===value))return;ownNotes();const next={...old,...fields};inheritCreation(old,next);s.notes[id]=next;invalidate();};
   const setView = (id, fields) => {
     const text=revision(s,id).text, v={...defaultView(),...w.views[id],...fields};
-    const next={...v,...selection(text,v),scroll:position(text,v.scroll),scrollOffset:clamp(v.scrollOffset,-1000,1000)};
+    if ('anchor' in fields || 'head' in fields) v.extra = fields.extra;
+    const selected = selection(text,v);
+    delete v.extra;
+    const next={...v,...selected,scroll:position(text,v.scroll),scrollOffset:clamp(v.scrollOffset,-1000,1000)};
     if(JSON.stringify(next)!==JSON.stringify(w.views[id])){ownViews();w.views[id]=next;}
   };
   const open = (id, keepCollection = false) => {
@@ -155,6 +170,14 @@ export function transition(previous, c) {
     side: w.split?.side === 'right' ? 'left' : 'right',
     ratio: w.split?.ratio ?? 50
   });
+  const reorder = (id, index) => {
+    const parent = get(id).parentId, old = parent === null ? w.tabs : subnoteTabs(s, parent).tabs;
+    must(old.includes(id), 'Tab not open.');
+    const tabs = old.filter(tab => tab !== id);
+    tabs.splice(clamp(index, 0, tabs.length), 0, id);
+    if (parent === null) w.tabs = tabs;
+    else setSubtabs(parent, {tabs, active: subnoteTabs(s, parent).active});
+  };
   const close = ids => {
     const old=[...w.tabs], i=old.indexOf(w.active);
     w.tabs=old.filter(id=>!ids.includes(id));
@@ -188,6 +211,20 @@ export function transition(previous, c) {
       if(n)open(n.id);else makeNote(`${c.id}:n`,'',null,null,p.date);break;
     }
     case 'OPEN':open(p.id);break;
+    case 'SWITCH_TAB':
+      must(hasOpenPath(s, p.id), 'Tab not open.');
+      open(p.id);
+      break;
+    case 'JUMP':
+      must(typeof p.id === 'string' && Object.hasOwn(s.notes, p.id), 'This note no longer exists.');
+      must(Number.isInteger(p.position), 'Invalid jump position.');
+      open(p.id);
+      setView(p.id, {anchor: p.position, head: p.position, scroll: p.position, scrollOffset: 0, mode: 'edit'});
+      break;
+    case 'BACK': case 'FORWARD':
+      traverse(s, c.type === 'BACK' ? 'back' : 'forward', open, setView);
+      break;
+    case 'REOPEN': reopen(s, open, reorder); break;
     case 'FOCUS_TAB':{must(w.tabs.includes(p.id)&&get(p.id).parentId===null,'Tab not open.');w.active=p.id;w.collection=null;expand(notePath(s,activeNoteId(s)).slice(0,-1).map(n=>n.id));break;}
     case 'SPLIT': {
       const next = focusOpposite();
@@ -220,7 +257,7 @@ export function transition(previous, c) {
     }
     case 'TREE_EXPAND':get(p.id);must(typeof p.expanded==='boolean','Invalid expansion.');w.expandedNotes=(p.expanded?[...new Set([...w.expandedNotes,p.id])]:w.expandedNotes.filter(id=>id!==p.id)).sort();break;
     case 'CLOSE':{const ids=[...new Set(p.ids||[p.id])].filter(id=>s.notes[id]&&(s.notes[id].parentId===null?w.tabs.includes(id):subnoteTabs(s,s.notes[id].parentId).tabs.includes(id)));for(const id of ids){const parent=get(id).parentId;if(parent!==null)closeSubtabs(parent,[id]);}close(ids);for(const id of ids)if(isEmptyDraft(s,id))remove(id);break;}
-    case 'REORDER': {const parent=get(p.id).parentId,old=parent===null?w.tabs:subnoteTabs(s,parent).tabs;must(old.includes(p.id),'Tab not open.');const tabs=old.filter(id=>id!==p.id);tabs.splice(clamp(p.index,0,tabs.length),0,p.id);if(parent===null)w.tabs=tabs;else setSubtabs(parent,{tabs,active:subnoteTabs(s,parent).active});break;}
+    case 'REORDER': reorder(p.id, p.index); break;
     case 'EDIT': {const r=revision(s,p.id);get(p.id);must(r.id===p.base,'The note changed before this edit could be applied.');must(!(p.changes!==undefined&&p.text!==undefined),'Ambiguous edit payload.');const result=p.changes===undefined?null:applyTextChanges(r.text,p.changes);edit(p.id,result?result.text:p.text,r.title,p.before,p.after,false,result?.patch);break;}
     case 'RENAME': {const r=revision(s,p.id);get(p.id);edit(p.id,r.text,String(p.title).trim()||null);break;}
     case 'UNDO': {const n=get(p.id), r=revision(s,p.id);must(effectiveStatus(s,p.id)!=='trashed','Restore this note first.');if(!r.parent){changed=false;break;}changeNote(p.id,{head:r.parent,redo:[r.id,...n.redo],lastEditSeq:seq,lastEditAt:c.at});setView(p.id,r.before);break;}
@@ -280,7 +317,7 @@ export function transition(previous, c) {
     default: throw new Error(`Unknown command: ${c.type}`);
   }
   if(!changed)return previous;
-  if (w.split && ['OPEN', 'FOCUS_TAB', 'DAILY'].includes(c.type) && activeNoteId(s) === w.split.other) {
+  if (w.split && ['OPEN', 'FOCUS_TAB', 'DAILY', 'SWITCH_TAB', 'JUMP', 'BACK', 'FORWARD', 'REOPEN'].includes(c.type) && activeNoteId(s) === w.split.other) {
     w.split = focusOpposite();
   }
   if (w.split && ['CLOSE', 'STATUS', 'PURGE', 'REPARENT'].includes(c.type)) {
@@ -291,10 +328,11 @@ export function transition(previous, c) {
     const survivor = keepFocus ? focused : keepOther ? other : null;
     if (survivor && survivor !== activeNoteId(s)) open(survivor, true);
   }
+  updateNavigation(previous, s, c);
   // Setters are logical no-ops when their value is unchanged.
   if(w.tabs!==previous.workspace.tabs&&w.tabs.length===previous.workspace.tabs.length&&w.tabs.every((id,index)=>id===previous.workspace.tabs[index]))w.tabs=previous.workspace.tabs;
   const mapsChanged=s.notes!==previous.notes||s.revisions!==previous.revisions||s.groups!==previous.groups||w.views!==previous.workspace.views||w.tabs!==previous.workspace.tabs;
-  const small=state=>({...state,notes:undefined,revisions:undefined,groups:undefined,seq:0,workspace:{...state.workspace,views:undefined,tabs:undefined}});
+  const small=state=>({...state,notes:undefined,revisions:undefined,groups:undefined,seq:0,workspace:{...state.workspace,views:undefined,tabs:undefined,navigation:w.navigation===previous.workspace.navigation?undefined:state.workspace.navigation}});
   if(!mapsChanged&&JSON.stringify(small(s))===JSON.stringify(small(previous)))return previous;
   s.seq=seq;return s;
 }
@@ -307,6 +345,8 @@ export function assertInvariants(s){
     if(r.parent){const p=s.revisions[r.parent];must(p?.noteId===r.noteId&&p.seq<r.seq,'Invalid revision ancestry.');}
     if(typeof r.text==='string')lengths[r.id]=r.text.length;
     else{const p=r.patch,parentLength=lengths[r.parent];must(p&&Number.isInteger(p.from)&&Number.isInteger(p.to)&&typeof p.insert==='string'&&p.from>=0&&p.to>=p.from&&p.to<=parentLength,'Invalid revision delta.');lengths[r.id]=parentLength-p.to+p.from+p.insert.length;}
+    if(r.before?.extra)must(validSelection(r.before,lengths[r.parent]??lengths[r.id]),'Invalid selection before edit.');
+    if(r.after?.extra)must(validSelection(r.after,lengths[r.id]),'Invalid selection after edit.');
   }
   const w=s.workspace;must(new Set(w.tabs).size===w.tabs.length,'Duplicate tabs.');
   must(w.scope==='recent'||w.scope.startsWith('group:')&&s.groups[w.scope.slice(6)],'Invalid sidebar scope.');
@@ -317,6 +357,7 @@ export function assertInvariants(s){
   const edited=activeNoteId(s);must(edited===null||s.notes[edited]&&rootNoteId(s,edited)===w.active&&effectiveStatus(s,edited)!=='trashed','Invalid active document.');
   must(w.tabs.length?w.tabs.includes(w.active):w.active===null,'Invalid active tab.');
   must(validSplit(s),'Invalid split view.');
+  must(validNavigation(s),'Invalid navigation history.');
   const names=new Set(),days=new Set();
   for(const g of Object.values(s.groups)){const key=normalizeName(g.name);must(key&&!names.has(key),'Duplicate group name.');names.add(key);}
   for(const n of Object.values(s.notes)){
@@ -324,7 +365,7 @@ export function assertInvariants(s){
     must(['active','archived','trashed'].includes(n.status),'Invalid note status.');
     if(n.dailyKey){must(!days.has(n.dailyKey),'Duplicate daily note.');days.add(n.dailyKey);}
     let parent=n.head;for(const id of n.redo){const next=s.revisions[id];must(next?.noteId===n.id&&next.parent===parent,'Invalid redo path.');parent=id;}
-    const v=w.views[n.id];if(v)for(const k of ['anchor','head','scroll'])must(Number.isInteger(v[k])&&v[k]>=0&&v[k]<=lengths[r.id],'Invalid view position.');
+    const v=w.views[n.id];if(v)must(validSelection(v,lengths[r.id])&&Number.isInteger(v.scroll)&&v.scroll>=0&&v.scroll<=lengths[r.id],'Invalid view position.');
   }
   return true;
 }

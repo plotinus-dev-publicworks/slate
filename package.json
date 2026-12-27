@@ -1,6 +1,6 @@
 {
   "name": "margin-notes",
-  "version": "1.12.1",
+  "version": "1.13.0",
   "description": "A quiet, persistent desktop workspace for your notes and ideas.",
   "author": "Slate",
   "license": "MIT",
@@ -23,6 +23,8 @@
     "test:performance:desktop": "node tests/performance-desktop.cjs",
     "test:subnotes:desktop": "node tests/subnotes-desktop.cjs",
     "test:split:desktop": "node tests/split-desktop.cjs",
+    "test:quick-actions:desktop": "node tests/quick-actions-desktop.cjs",
+    "test:multiple-cursors:desktop": "node tests/multiple-cursors-desktop.cjs",
     "test:clipboard:desktop": "node tests/clipboard-desktop.cjs"
   },
   "dependencies": {

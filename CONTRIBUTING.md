@@ -6,6 +6,8 @@ Before changing behavior, read [the semantic contract](docs/semantics.md). Chang
 
 Run `npm test` and `npm run build` before submitting a change. For editor, desktop lifecycle, persistence, or menu changes, also run `npm run test:desktop` after building. It requires a graphical display, Electron's system libraries, and `ffmpeg`. Tests use fresh disposable libraries under `.test-data/`.
 
+For changes to keyboard handling or editor focus, run `npm run test:quick-actions:desktop` and `npm run test:multiple-cursors:desktop`. These cover opening and cancelling the picker, switching and reopening tabs, and editing across several selections.
+
 Include what changed, why it changed, and the relevant validation in a pull request. For a bug, describe the smallest sequence of actions that reproduces it, the expected result, and the operating system/app version. Do not attach a personal library database; use a small synthetic example.
 
 ## Update checks

@@ -17,6 +17,24 @@ const data=fs.mkdtempSync(path.join(root,'.test-data',`performance-${runName}-`)
   if(!baseline){assert.ok(mountedResults<30);for(let i=0;i<100;i++)await query.press('ArrowDown');const picked=await page.getByRole('option',{selected:true}).locator('strong').innerText();const activeId=await query.getAttribute('aria-activedescendant');assert.ok(await page.locator('[id]').evaluateAll((elements,id)=>elements.some(element=>element.id===id),activeId));await query.press('Enter');await page.getByRole('dialog',{name:'Search notes',exact:true}).waitFor({state:'detached'});await page.getByRole('heading',{name:picked,exact:true}).waitFor();}
   else await page.getByRole('button',{name:'Close search',exact:true}).click();
   const result={runName,platform:process.platform,appRoot,fixture:{notes:1224,largeNotes:24,largeChars:262144,versions:16,typedEdits:20},idle,typed,search:{...searched,mountedResults}};
+  if (!baseline) {
+    await page.keyboard.press('Control+p');
+    const picker = page.getByRole('combobox', {name:'Go to Anything'});
+    await picker.waitFor();
+    const rows = page.getByRole('option');
+    const count = Number(await rows.first().getAttribute('aria-setsize'));
+    assert.equal(count, result.fixture.notes);
+    const mounted = await rows.count();
+    assert.ok(mounted > 0 && mounted < 30);
+    // Wrap to the last item in one keystroke, well beyond the mounted rows.
+    await picker.press('ArrowUp');
+    const last = page.getByRole('option', {selected:true});
+    assert.equal(Number(await last.getAttribute('aria-posinset')), count);
+    assert.equal(await last.getAttribute('id'), await picker.getAttribute('aria-activedescendant'));
+    result.quickOpen = {count, mounted};
+    await picker.press('Escape');
+    await picker.waitFor({state:'detached'});
+  }
   fs.writeFileSync(path.join(root,'test-results',`memory-${runName}.json`),JSON.stringify(result,null,2));await page.screenshot({path:path.join(root,'test-results',`performance-${runName}.png`)});
   const closed=app.waitForEvent('close');await page.getByRole('button',{name:'Close window',exact:true}).click();await closed;app=null;console.log(JSON.stringify(result));console.log('PASS performance workload, compact edits, long-list navigation and durable close');
  }catch(error){console.error(error);process.exitCode=1;if(page&&!page.isClosed())await page.screenshot({path:path.join(root,'test-results',`performance-${runName}-failure.png`)}).catch(()=>{});if(app)await app.close().catch(()=>{});}

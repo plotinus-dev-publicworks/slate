@@ -19,17 +19,27 @@ else {
   app.whenReady().then(start).catch(e=>{dialog.showErrorBox('Slate could not open your library',e.message);app.quit();});
 }
 function emit(action){if(process.env.MARGIN_TRACE)console.error('[margin-action]',action);win?.webContents.send('action',action);}
-function menu(){
-  const item=(label,action,accelerator)=>({label,accelerator,click:()=>emit(action)});
-  const template=[
-    ...(process.platform==='darwin'?[{label:'Slate',submenu:[item('About Slate','about'),item('Settings…','settings','CmdOrCtrl+,'),{type:'separator'},{role:'services'},{role:'hide'},{role:'hideOthers'},{type:'separator'},{role:'quit'}]}]:[]),
-    {label:'File',submenu:[item('New Note','new','CmdOrCtrl+N'),item('Daily Scratchpad','daily','CmdOrCtrl+Shift+D'),item('Import Text Files…','import','CmdOrCtrl+O'),{type:'separator'},item('Save Now','flush','CmdOrCtrl+S'),item('Export Note…','export','CmdOrCtrl+Shift+S'),item('Export All Notes…','exportAll'),item('Back Up Library','backup'),{type:'separator'},item('Close Tab','close','CmdOrCtrl+W'),...(process.platform==='darwin'?[]:[item('Settings…','settings','CmdOrCtrl+,')]),{role:'quit'}]},
-    {label:'Edit',submenu:[item('Undo','undo','CmdOrCtrl+Z'),item('Redo','redo','CmdOrCtrl+Shift+Z'),{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'},{type:'separator'},item('Find / Replace','find','CmdOrCtrl+F'),item('Search All Notes','search','CmdOrCtrl+Shift+F')]},
-    {label:'View',submenu:[item('Toggle Sidebar','sidebar','CmdOrCtrl+\\'),item('Toggle Split View','split','CmdOrCtrl+Shift+\\'),item('Distraction-free Mode','focus','CmdOrCtrl+Shift+Enter'),item('Markdown Preview','preview','CmdOrCtrl+Shift+P'),item('Word Wrap','wrap'),item('Line Numbers','lines'),{type:'separator'},item('Larger Text','larger','CmdOrCtrl+='),item('Smaller Text','smaller','CmdOrCtrl+-'),{type:'separator'},{role:'togglefullscreen'}]},
-    {label:'Note',submenu:[item('New Subnote','newSubnote'),item('Move Under Note…','reparent'),{type:'separator'},item('Rename…','rename'),item('Pin / Unpin','pin'),item('Move to Group…','move'),item('Insert Note Link…','link'),item('Version History','history'),{type:'separator'},item('Archive Note','archive'),item('Move to Trash','trash')]},
-    {label:'Window',submenu:[{role:'minimize'},{role:'zoom'},...(process.platform==='darwin'?[{role:'front'}]:[])]},
-    {label:'Help',submenu:[item('Welcome & Shortcuts','help'),item('Check for Updates…','updates'),item('About Slate','about'),item('Open Library Folder','showData')]}
-  ];Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+function menu({menus, clipboardActions, editorActions, commandById}){
+  const mac = process.platform === 'darwin';
+  const item = command => {
+    if (!command) return {type:'separator'};
+    const {id, label, shortcut} = command;
+    if (clipboardActions.has(id) || id === 'quit') return {role:id};
+    // Local selection keys and Alt+arrows must remain available to text fields.
+    const accelerator = shortcut?.startsWith('Mod+') && !editorActions.has(id)
+      ? shortcut.replace('Mod+', 'CmdOrCtrl+') : undefined;
+    return {label, accelerator, click:() => emit(id)};
+  };
+  const sections = Object.entries(menus).map(([label, items]) => ({
+    label, submenu:items.filter(entry => !mac || entry?.id !== 'settings').map(item)
+  }));
+  sections.find(group => group.label === 'View').submenu.push({type:'separator'}, {role:'togglefullscreen'});
+  sections.splice(-1, 0, {label:'Window', submenu:[{role:'minimize'}, {role:'zoom'}, ...(mac ? [{role:'front'}] : [])]});
+  if (mac) sections.unshift({label:'Slate', submenu:[
+    item(commandById.get('about')), item(commandById.get('settings')), {type:'separator'},
+    {role:'services'}, {role:'hide'}, {role:'hideOthers'}, {type:'separator'}, {role:'quit'}
+  ]});
+  Menu.setApplicationMenu(Menu.buildFromTemplate(sections));
 }
 async function start(){
   ({shortcutAction}=await import('../core/shortcuts.mjs'));
@@ -37,7 +47,7 @@ async function start(){
   fs.mkdirSync(profile,{recursive:true});
   store=await openSavedLibrary();
   if(!store){app.quit();return;}
-  createUpdates();registerIPC();menu();createWindow();
+  createUpdates();registerIPC();menu(await import('../core/commands.mjs'));createWindow();
   try{backupNow();}catch{}
   const timer=setInterval(()=>{if(store.state.seq!==lastBackupSeq){try{backupNow();}catch{}}},5*60*1000);timer.unref();
 }
@@ -93,6 +103,10 @@ function createWindow(){
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('context-menu',(_event,context)=>{
     if(!closeCoordinator.pending)showClipboardMenu(win,context);
+  });
+  win.on('app-command', (_event, command) => {
+    if (command === 'browser-backward') emit('back');
+    if (command === 'browser-forward') emit('forward');
   });
   win.webContents.on('before-input-event',(event,input)=>{
     if(input.type!=='keyDown'||input.isComposing||input.alt||!(process.platform==='darwin'?input.meta:input.control))return;

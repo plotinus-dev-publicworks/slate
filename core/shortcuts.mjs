@@ -1,12 +1,16 @@
-// One command per chord. Electron intercepts before native menus/editor keymaps.
-export function shortcutAction(key,shift=false){
-  const k=key.toLowerCase();
-  if(k==='z')return shift?'redo':'undo';if(k==='y')return 'redo';
-  if(k==='n')return 'new';if(k==='w')return 'close';if(k==='o')return 'import';
-  if(k==='f')return shift?'search':'find';if(k==='s')return shift?'export':'flush';
-  if(shift&&(k==='\\'||k==='|'))return 'split';
-  if(k===',')return 'settings';if(k==='\\')return 'sidebar';
-  if(k==='p'&&shift)return 'preview';if(k==='enter'&&shift)return 'focus';
-  if(k==='d'&&shift)return 'daily';if(k==='='||k==='+')return 'larger';if(k==='-')return 'smaller';
-  return null;
+// One command per chord. Leave selection and clipboard bindings to the focused control.
+import {commands, editorActions, clipboardActions} from './commands.mjs';
+
+const globalKeys = new Map();
+for (const {id, shortcut} of commands) {
+  if (!shortcut?.startsWith('Mod+') || editorActions.has(id) || clipboardActions.has(id)) continue;
+  globalKeys.set(shortcut.slice(4).toLowerCase(), id);
+}
+globalKeys.set('y', 'redo');
+
+export function shortcutAction(key, shift = false) {
+  const k = key.toLowerCase();
+  if (k === '+' || k === '=') return 'larger';
+  if (shift && k === '|') return 'split';
+  return globalKeys.get((shift ? 'shift+' : '') + k) ?? null;
 }
