@@ -20,7 +20,7 @@ export const Editor=forwardRef(function Editor({state,id,issue,live,canEdit,noti
   const host=useRef(null),view=useRef(null),props=useRef({state,id,issue,live,canEdit,notify}),remote=useRef(false);
   const compartments=useRef({wrap:new Compartment(),lines:new Compartment()});
   props.current={state,id,issue,live,canEdit,notify};
-  function syncView(restoreScroll = false) {
+  function syncView(restoreScroll) {
     const v = view.current, latest = props.current.live.current;
     if (!v || !latest.notes[id]) return;
     const saved = latest.workspace.views[id], text = revision(latest,id).text;
@@ -35,15 +35,15 @@ export const Editor=forwardRef(function Editor({state,id,issue,live,canEdit,noti
       if (changes || moved) {
         v.dispatch({changes, selection, annotations:Transaction.addToHistory.of(false), scrollIntoView:!!changes && !restoreScroll});
       }
-      if (restoreScroll && saved) {
-        const block = v.lineBlockAt(saved.scroll);
-        v.scrollDOM.scrollTop = block.top + (saved.scrollOffset || 0);
+      if (restoreScroll && saved?.mode !== 'preview') {
+        const block = v.lineBlockAt(Math.min(restoreScroll.scroll, v.state.doc.length));
+        v.scrollDOM.scrollTop = block.top + (restoreScroll.scrollOffset || 0);
       }
     } finally { remote.current = false; }
   }
   useImperativeHandle(ref,()=>({
     focus:()=>view.current?.focus(),
-    restoreView:()=>syncView(true),
+    restoreView:syncView,
     runSelection:name=>{
       const v = view.current;
       if (!v || !Object.hasOwn(selectionCommands,name) || !props.current.canEdit()) return;
@@ -70,10 +70,10 @@ export const Editor=forwardRef(function Editor({state,id,issue,live,canEdit,noti
   }),[id]);
   useEffect(()=>{
     const current=props.current, saved=current.state.workspace.views[id]||{anchor:0,head:0,scroll:0},r=revision(current.state,id);
-    const saveView=v=>{
+    const saveScroll=v=>{
       if(remote.current||!v.dom.isConnected)return;
       const p=props.current,top=v.lineBlockAtHeight(v.scrollDOM.scrollTop);
-      p.issue('VIEW',{id,view:{...storedSelection(v.state.selection),scroll:top.from,scrollOffset:v.scrollDOM.scrollTop-top.top}});
+      p.issue('VIEW',{id,view:{scroll:top.from,scrollOffset:v.scrollDOM.scrollTop-top.top}});
     };
     const v=new EditorView({parent:host.current,state:EditorState.create({doc:r.text,selection:editorSelection(saved),extensions:[
       highlightSpecialChars(),drawSelection(),noteImages,markdown(),syntaxHighlighting(defaultHighlightStyle),search(),
@@ -93,9 +93,9 @@ export const Editor=forwardRef(function Editor({state,id,issue,live,canEdit,noti
         if(update.docChanged){
           p.issue('EDIT',{id,base:p.live.current.notes[id].head,changes:replacements(update.changes),
             before:storedSelection(update.startState.selection),after:storedSelection(update.state.selection)});
-        }else if(update.selectionSet)saveView(update.view);
+        }else if(update.selectionSet)p.issue('VIEW',{id,view:storedSelection(update.state.selection)});
       }),EditorView.domEventHandlers({
-        scroll:(_event,v)=>{saveView(v);},
+        scroll:(_event,v)=>{saveScroll(v);},
         paste:(event,v)=>pasteNoteImages(event,v,()=>{
           const p=props.current,latest=p.live.current;
           return view.current===v&&p.canEdit()&&!latest.workspace.collection&&activeNoteId(latest)===id&&latest.workspace.views[id]?.mode!=='preview';
@@ -106,7 +106,7 @@ export const Editor=forwardRef(function Editor({state,id,issue,live,canEdit,noti
         })
       })
     ]})});view.current=v;
-    const frame=requestAnimationFrame(()=>syncView(true));
+    const frame=requestAnimationFrame(()=>syncView(props.current.live.current.workspace.views[id]));
     return()=>{cancelAnimationFrame(frame);view.current=null;v.destroy();};
   },[id]);
   useEffect(()=>syncView(),[state.notes[id].head,state.workspace.views[id]?.anchor,state.workspace.views[id]?.head,state.workspace.views[id]?.extra]);

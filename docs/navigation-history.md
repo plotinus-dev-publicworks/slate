@@ -24,4 +24,6 @@ The command queue and SQLite snapshot commit tab, view and history changes toget
 
 Check stack bounds and location shapes, unique eligible closed tabs, and distinct open recent IDs. Historical offsets may outlive a text edit. Clamp them on restoration. A stale navigation record left by an older client may be discarded on load while preserving documents. Back, forward, the tab switcher and reopened tabs expose the state. The renderer is responsible for actually scrolling to the committed view, which requires an integration check.
 
+Restore a navigation destination during layout, before the browser can report an older scroll. A scroll event can change only the scroll anchor and offset. Test by jumping to a heading on line 73, jumping to line 4, and going Back in the same frame as the line 4 scroll. Both the cursor and the visible text must return to line 73.
+
 Sharing immutable views across snapshots and omitting empty history on first load are equivalent. Deriving recency from edit time fails when switching between two unedited notes. Saving only a root ID fails when jumping between headings in a nested page. Closing a shared parent and reopening after moving its child tests the assumption that an old tab path still exists.

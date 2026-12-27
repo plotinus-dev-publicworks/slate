@@ -49,14 +49,22 @@ export default function App(){
     return command(type,payload);
   };
   const currentEditor = () => live.current && editors.current.get(activeNoteId(live.current));
+  const pendingRestore = useRef(null);
+  useLayoutEffect(() => {
+    const destination = pendingRestore.current;
+    if (!destination) return;
+    pendingRestore.current = null;
+    // Apply the destination before a queued scroll from the previous jump
+    // can write the old position back. Newly mounted editors restore on mount.
+    if (activeNoteId(s) === destination.id) editors.current.get(destination.id)?.restoreView(destination.view);
+  });
   const focusEditor = (restore = false) => {
     const state = live.current, id = activeNoteId(state);
+    pendingRestore.current = restore && id ? {id, view:state.workspace.views[id]} : null;
     if (state.workspace.views[id]?.mode === 'preview') return;
     requestAnimationFrame(() => {
       if (closingRef.current || activeNoteId(live.current) !== id || document.querySelector('[role="dialog"]')) return;
-      const editor = editors.current.get(id);
-      editor?.focus();
-      if (restore) editor?.restoreView();
+      editors.current.get(id)?.focus();
     });
   };
   const splitWith = payload => {

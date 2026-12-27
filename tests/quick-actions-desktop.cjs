@@ -104,6 +104,23 @@ async function screenshot(name) {
     await expect(page.locator('.status-right')).toContainText('Ln 73, Col 1');
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].emit('app-command', {}, 'browser-forward'));
     await expect(page.locator('.status-right')).toContainText('Ln 4, Col 1');
+    // Go Back in the frame that applied the line jump, before a delayed
+    // scroll event can overwrite the heading's restored position.
+    await lookup('@tide');
+    await expect(page.locator('.cm-line').filter({hasText:'Tide windows'})).toBeInViewport();
+    await press('Control+p');
+    await input().fill(':4');
+    await input().evaluate(element => new Promise(resolve => {
+      element.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', altKey:true, cancelable:true}));
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+    }));
+    await expect(page.locator('.status-right')).toContainText('Ln 73, Col 1');
+    await expect(page.locator('.cm-line').filter({hasText:'Tide windows'})).toBeInViewport();
+    await press('Alt+ArrowRight');
+    await expect(page.locator('.status-right')).toContainText('Ln 4, Col 1');
     console.log('PASS cancel without workspace mutation, fuzzy open, heading and line jumps with scroll and mouse navigation');
 
     await press('Control+Tab');
